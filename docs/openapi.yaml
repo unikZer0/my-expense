@@ -1,0 +1,1215 @@
+openapi: 3.0.3
+info:
+  title: MyExpense API
+  version: 1.5.0
+  description: Implemented health, Google/LINE OAuth sessions, profile/account, user settings, category, expense CRUD/filter, Alibaba AI provider checks, AI parse/draft/confirm, saved expense reports, and private LINE Messaging account linking/webhook endpoints. See OAUTH_SETUP.md for configuration and API_SPEC.md for the remaining MVP.
+servers:
+  - url: http://localhost:8000/api/v1
+paths:
+  /health:
+    get:
+      summary: Check API process health
+      description: Liveness only; does not check database or Redis connectivity.
+      responses:
+        '200':
+          description: API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message, data, errors]
+                properties:
+                  success: {type: boolean, example: true}
+                  message: {type: string}
+                  data:
+                    type: object
+                    properties:
+                      name: {type: string}
+                      status: {type: string}
+                  errors: {type: array, nullable: true, items: {type: object}}
+  /auth/providers:
+    get:
+      summary: List configured sign-in providers
+      responses:
+        '200':
+          description: Standard success envelope with data.google and data.line booleans
+  /auth/oauth/{provider}/authorize:
+    parameters:
+      - $ref: '#/components/parameters/Provider'
+    get:
+      summary: Start Google or LINE login with state, nonce and PKCE S256
+      description: Sets an HttpOnly browser-binding cookie and stores a ten-minute OAuth transaction in Redis. Navigate to this URL; do not fetch it as JSON.
+      responses:
+        '302':
+          description: Redirect to the provider authorization URL
+          headers:
+            Location: {schema: {type: string, format: uri}}
+        '303':
+          description: Redirect to frontend login with a controlled error if the provider is unavailable
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/oauth/{provider}/callback:
+    parameters:
+      - $ref: '#/components/parameters/Provider'
+    get:
+      summary: Verify provider response and issue a single-use application code
+      description: Consumes state, validates browser binding and verified provider identity, and creates or finds an internal account. Matching emails never merge accounts. Redirects to FRONTEND_URL/auth/callback#code=...; the code expires in one minute. Provider tokens are never returned.
+      parameters:
+        - {name: state, in: query, schema: {type: string}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
+      responses:
+        '303':
+          description: Frontend callback on success or frontend login with a controlled error
+          headers:
+            Location: {schema: {type: string, format: uri}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/oauth/exchange:
+    post:
+      summary: Exchange a one-time application code for a MyExpense session
+      description: Requires the same browser-binding cookie used to start OAuth. Refresh token is delivered only through an HttpOnly cookie. Access token is an opaque bearer token, not a provider token or JWT.
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, minLength: 43, maxLength: 43}
+      responses:
+        '200': {$ref: '#/components/responses/SessionIssued'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /auth/refresh:
+    post:
+      summary: Rotate a refresh token and issue a new access token
+      description: Refresh tokens expire after 30 days. Reusing a revoked refresh token revokes its entire family. Previously rotated sessions cannot authorize requests.
+      security: [{refreshCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      responses:
+        '200': {$ref: '#/components/responses/SessionIssued'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /auth/logout:
+    post:
+      summary: Revoke the current session family and clear its refresh cookie
+      security: [{refreshCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /auth/me:
+    get:
+      summary: Get the authenticated internal MyExpense user
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/CurrentUser'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /users/me:
+    get:
+      summary: Get profile (same response as /auth/me)
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/CurrentUser'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    patch:
+      summary: Save the authenticated user's display name and avatar
+      description: Email, ID, status and timestamps are read-only. Unknown fields are rejected. An empty avatar_url clears it. At least one editable field must be supplied.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                display_name: {type: string, minLength: 1, maxLength: 80, description: Trimmed Unicode display name without control characters}
+                avatar_url: {type: string, maxLength: 2048, description: HTTPS URL without credentials or fragment; empty string clears the avatar}
+      responses:
+        '200': {$ref: '#/components/responses/CurrentUser'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      summary: Request account deletion and revoke all account sessions
+      description: Persists pending_deletion status and request timestamp, revokes all sessions atomically and clears the refresh cookie. Financial records and identities are retained pending final erasure processing. Pending accounts cannot sign in again.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirmation]
+              properties:
+                confirmation: {type: string, enum: [DELETE]}
+      responses:
+        '202':
+          description: Deletion request recorded; user signed out of every session
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [user_id, status, requested_at]
+                        properties:
+                          user_id: {type: string, format: uuid}
+                          status: {type: string, enum: [pending_deletion]}
+                          requested_at: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /reports/daily:
+    get:
+      summary: Get the current user's daily saved-expense report
+      description: Uses the saved timezone and one original currency. Defaults to the current local month's first day through today and the saved default currency. Date bounds are inclusive local calendar dates. Category filtering matches exactly, without descendants. Totals and averages are PostgreSQL numeric calculations, returned as decimal strings; averages round to four places. Daily ranges are capped at 366 calendar days; other ranges at 3660. Empty buckets show zeros. Weeks begin Monday; month/week boundary buckets may be partial. Summary has one row for the selected range. All aggregates use one consistent read-only database snapshot. Unknown, malformed, or duplicate parameters are rejected.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ReportStartDate'
+        - $ref: '#/components/parameters/ReportEndDate'
+        - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportCategory'
+      responses:
+        '200': {$ref: '#/components/responses/SavedReport'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /reports/weekly:
+    get:
+      summary: Get the current user's weekly saved-expense report
+      description: Uses the saved timezone and one original currency. Defaults to the current local month's first day through today and the saved default currency. Date bounds are inclusive local calendar dates. Category filtering matches exactly, without descendants. Totals and averages are PostgreSQL numeric calculations, returned as decimal strings; averages round to four places. Daily ranges are capped at 366 calendar days; other ranges at 3660. Empty buckets show zeros. Weeks begin Monday; month/week boundary buckets may be partial. Summary has one row for the selected range. All aggregates use one consistent read-only database snapshot. Unknown, malformed, or duplicate parameters are rejected.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ReportStartDate'
+        - $ref: '#/components/parameters/ReportEndDate'
+        - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportCategory'
+      responses:
+        '200': {$ref: '#/components/responses/SavedReport'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /reports/monthly:
+    get:
+      summary: Get the current user's monthly saved-expense report
+      description: Uses the saved timezone and one original currency. Defaults to the current local month's first day through today and the saved default currency. Date bounds are inclusive local calendar dates. Category filtering matches exactly, without descendants. Totals and averages are PostgreSQL numeric calculations, returned as decimal strings; averages round to four places. Daily ranges are capped at 366 calendar days; other ranges at 3660. Empty buckets show zeros. Weeks begin Monday; month/week boundary buckets may be partial. Summary has one row for the selected range. All aggregates use one consistent read-only database snapshot. Unknown, malformed, or duplicate parameters are rejected.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ReportStartDate'
+        - $ref: '#/components/parameters/ReportEndDate'
+        - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportCategory'
+      responses:
+        '200': {$ref: '#/components/responses/SavedReport'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /reports/summary:
+    get:
+      summary: Get the current user's summary saved-expense report
+      description: Uses the saved timezone and one original currency. Defaults to the current local month's first day through today and the saved default currency. Date bounds are inclusive local calendar dates. Category filtering matches exactly, without descendants. Totals and averages are PostgreSQL numeric calculations, returned as decimal strings; averages round to four places. Daily ranges are capped at 366 calendar days; other ranges at 3660. Empty buckets show zeros. Weeks begin Monday; month/week boundary buckets may be partial. Summary has one row for the selected range. All aggregates use one consistent read-only database snapshot. Unknown, malformed, or duplicate parameters are rejected.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ReportStartDate'
+        - $ref: '#/components/parameters/ReportEndDate'
+        - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportCategory'
+      responses:
+        '200': {$ref: '#/components/responses/SavedReport'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /ai/parse:
+    post:
+      summary: Parse natural-language expenses into an expiring review draft
+      description: Uses Alibaba with the current user's currency, timezone, date, and up to 200 visible category names. User text is sent to the provider. Stores only a draft in PostgreSQL, never expenses. Missing or uncertain values remain null and appear in unresolved_fields. All supplied model fields are schema/domain validated; malformed output is rejected. Drafts expire after ten minutes. Rate limited per client IP, per process, to a burst of three with one token every ten seconds.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: {type: string, minLength: 1, maxLength: 4000}
+                source: {type: string, enum: [web], description: Optional compatibility metadata; never controls identity or ownership}
+      responses:
+        '200':
+          description: Review required; no expenses have been saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/AIDraft'}
+        '400': {description: Invalid input, no expenses found, or more than ten extracted expenses}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {description: Content-Type must be application/json}
+        '429': {description: Local parser limit or upstream AI_RATE_LIMITED}
+        '502': {description: AI_INVALID_RESPONSE; model output is malformed or violates the expense schema}
+        '503': {description: AI_CONFIGURATION_ERROR or AI_UNAVAILABLE}
+        '504': {description: AI_TIMEOUT}
+  /ai/confirm:
+    post:
+      summary: Atomically save reviewed expenses from an owned, unexpired draft
+      description: Requires one to ten complete rows, no more than the original draft count. Users may correct fields and remove rows. Revalidates all expense fields and category ownership, then inserts all expenses and consumes the draft in a single PostgreSQL transaction. Concurrent or repeated confirmations cannot create duplicates. Draft expiry is rechecked before commit. Date-only values use the timezone captured when the draft was created, even if preferences have since changed. Does not make an AI request.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [draft_id, expenses]
+              properties:
+                draft_id: {type: string, format: uuid}
+                expenses:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    allOf:
+                      - $ref: '#/components/schemas/ExpensePatch'
+                      - required: [amount, currency, description, category_id, expense_date]
+      responses:
+        '201':
+          description: Entire reviewed batch saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          expenses: {type: array, items: {$ref: '#/components/schemas/Expense'}}
+        '400': {description: Invalid expense fields, unavailable category, or invalid row count; nothing is saved}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: AI_DRAFT_NOT_FOUND; missing, malformed ID, or owned by another user}
+        '409': {description: AI_DRAFT_CONFIRMED; no new records created; refresh the expenses list}
+        '410': {description: AI_DRAFT_EXPIRED; parse the message again}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /ai/status:
+    get:
+      summary: Inspect backend Alibaba provider configuration without making an AI request
+      description: Configured means both a backend API key and model are present; it does not prove provider access. No key, base URL, or upstream response is exposed.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Standard success envelope with configuration-only status
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [provider, configured, configuration_only]
+                        properties:
+                          provider: {type: string, enum: [alibaba]}
+                          configured: {type: boolean}
+                          configuration_only: {type: boolean, enum: [true]}
+                          model: {type: string, description: Omitted when not configured}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /ai/check:
+    post:
+      summary: Verify Alibaba connectivity with a fixed minimal prompt
+      description: Makes a potentially billable provider request. Requires authentication and the configured frontend Origin. Rate limited per client IP to a burst of two checks with one token restored every 30 seconds, per API process. No arbitrary prompts or expense data are sent; request bodies are ignored. Does not create or edit financial records.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      responses:
+        '200':
+          description: Standard success envelope with data.provider alibaba and data.connected true
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '408': {description: Request was cancelled}
+        '429': {description: Local probe rate limit or upstream AI_RATE_LIMITED}
+        '502': {description: AI_INVALID_RESPONSE; empty, refused, truncated, malformed, or unexpected probe output}
+        '503': {description: AI_CONFIGURATION_ERROR or AI_UNAVAILABLE; upstream details are not exposed}
+        '504': {description: AI_TIMEOUT; the total request budget expired}
+  /expenses:
+    get:
+      summary: List and filter the current user's saved expenses
+      description: Stable ordering uses the expense ID as a tie-breaker. Filters combine with AND. Amounts are compared in their original currency; no conversion or combined totals. Date ranges use calendar days in the saved timezone, including DST. Unknown, malformed, or duplicate filters are rejected.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer}
+          description: 'Page number; defaults to 1'
+        - name: limit
+          in: query
+          schema: {type: integer}
+          description: 'Page size 1–100; defaults to 20'
+        - name: start_date
+          in: query
+          schema: {type: string}
+          description: 'Inclusive YYYY-MM-DD date in the saved timezone'
+        - name: end_date
+          in: query
+          schema: {type: string}
+          description: 'Inclusive YYYY-MM-DD date in the saved timezone'
+        - name: category_id
+          in: query
+          schema: {type: string}
+          description: 'Exact category UUID; does not include descendants'
+        - name: currency
+          in: query
+          schema: {type: string}
+          description: 'Original currency: THB LAK USD EUR JPY SGD'
+        - name: min_amount
+          in: query
+          schema: {type: string}
+          description: 'Inclusive nonnegative decimal minimum; up to 4 decimals'
+        - name: max_amount
+          in: query
+          schema: {type: string}
+          description: 'Inclusive nonnegative decimal maximum; up to 4 decimals'
+        - name: search
+          in: query
+          schema: {type: string}
+          description: 'Literal case-insensitive description and notes substring; up to 200 characters'
+        - name: sort_by
+          in: query
+          schema: {type: string}
+          description: 'date or amount; defaults to date'
+        - name: sort_order
+          in: query
+          schema: {type: string}
+          description: 'ASC or DESC; defaults to DESC'
+      responses:
+        '200':
+          description: Success envelope with paginated saved expenses
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [items, total, page, limit]
+                        properties:
+                          items: {type: array, items: {$ref: '#/components/schemas/Expense'}}
+                          total: {type: integer, format: int64}
+                          page: {type: integer}
+                          limit: {type: integer}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    post:
+      summary: Create a saved expense
+      description: Uses exact decimal amounts. Date-only inputs use midnight in the saved timezone. Explicit RFC3339 timestamps retain their instant. Category must be a shared default or owned by this user.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ExpensePatch'
+                - required: [amount, currency, description, category_id, expense_date]
+      responses:
+        '201': {$ref: '#/components/responses/ExpenseSaved'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /expenses/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: Get a saved expense owned by the current user
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/ExpenseSaved'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: Expense missing, malformed ID, or owned by another user}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    patch:
+      summary: Update a nonempty subset of expense fields
+      description: Omitted fields retain their original values. Changing currency never converts the amount. Empty notes clears notes. Expense IDs and user ownership cannot be changed.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExpensePatch'}
+      responses:
+        '200': {$ref: '#/components/responses/ExpenseSaved'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Expense not found or not owned by current user}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      summary: Permanently delete an owned expense
+      description: No server-side undo is implemented. The frontend requires confirmation before deleting.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Expense not found or not owned by current user}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /categories:
+    get:
+      summary: List shared defaults and the current user's categories
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Success envelope with a flat category array; parent_id defines the hierarchy
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: '#/components/schemas/Category'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    post:
+      summary: Create an owned category or subcategory
+      description: Names are unique ignoring case among the user's own and shared categories. Parent must be visible to the current user.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CategoryPatch'
+                - required: [name]
+      responses:
+        '201': {$ref: '#/components/responses/CategorySaved'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Category name already exists}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /categories/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: Get an owned category or a shared default
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/CategorySaved'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: Category missing, malformed ID, or owned by another user}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    patch:
+      summary: Update an owned category without changing its identity
+      description: Omitted fields remain unchanged. Explicit parent_id null moves it to the root. Shared categories are read-only. Cycles are rejected, including concurrent changes.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CategoryPatch'}
+      responses:
+        '200': {$ref: '#/components/responses/CategorySaved'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Invalid origin or read-only shared default}
+        '404': {description: Category not found or not owned by current user}
+        '409': {description: Duplicate name or circular hierarchy}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      summary: Delete an unused owned category
+      description: Rejects categories referenced by expenses or child categories. Reassign them separately first; no cascade or implicit reassignment occurs.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Invalid origin or read-only shared default}
+        '404': {description: Category not found or not owned by current user}
+        '409': {description: Category has expenses or child categories}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /settings:
+    get:
+      summary: Get the current user's persisted regional preferences
+      description: Defaults are THB, Asia/Bangkok, en, DD/MM/YYYY. Missing settings are initialized only for an active authenticated account.
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/CurrentSettings'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    patch:
+      summary: Save a nonempty subset of user preferences
+      description: Validates every supplied field before saving. Currency changes do not rewrite or convert historical transactions. Omitted fields and other users' settings are preserved.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                currency: {type: string, description: Supported ISO currency code normalized to uppercase, example: USD}
+                timezone: {type: string, description: Valid IANA timezone or UTC; Local is not accepted, example: America/New_York}
+                language: {type: string, description: 'en, th or lo normalized to lowercase', example: lo}
+                date_format: {type: string, enum: ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']}
+      responses:
+        '200': {$ref: '#/components/responses/CurrentSettings'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {description: Content-Type must be application/json}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /users/me/oauth-accounts:
+    get:
+      summary: List the current user's linked Google and LINE Login accounts
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Standard success envelope with an account array
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            provider: {type: string, enum: [google, line]}
+                            provider_email: {type: string}
+                            created_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /users/me/oauth-accounts/{provider}/authorize:
+    parameters:
+      - $ref: '#/components/parameters/Provider'
+    post:
+      summary: Start linking a provider to the authenticated user
+      description: Returns an authorize_url to navigate to. The original session must remain active through callback and application-code exchange. An identity owned by another account cannot be linked.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      responses:
+        '200':
+          description: Standard success envelope containing data.authorize_url
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /users/me/oauth-accounts/{provider}:
+    parameters:
+      - $ref: '#/components/parameters/Provider'
+    delete:
+      summary: Unlink a provider while preserving at least one sign-in method
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/FrontendOrigin'
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: The last sign-in method cannot be removed
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /platform-accounts:
+    get:
+      summary: List owned messaging accounts, excluding LINE subject identifiers
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Envelope containing an array of id/platform/created_at}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /platform-accounts/line/status:
+    get:
+      summary: Messaging readiness and public Add Friend URL
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Envelope with configured boolean and add_friend_url string}
+  /platform-accounts/{id}:
+    delete:
+      summary: Unlink an owned bot account, preserving expenses and OAuth identities
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Disconnected}
+        '404': {description: Account not found for this owner}
+  /webhooks/line:
+    post:
+      summary: Verify raw-body signature and enqueue deduplicated private LINE events
+      description: No bearer token or browser Origin required. Signed empty events are accepted. Groups and rooms are ignored. Fresh private follow/message events auto-connect an existing verified LINE Login identity under the same provider. No codes are required and unknown subjects cannot create users. Complete LINE expense batches save immediately with account-bound Cancel undo and saved-expense Edit links. Incomplete batches require web editing. Processing and push delivery run asynchronously.
+      parameters:
+        - {name: X-Line-Signature, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events: {type: array, maxItems: 100, items: {type: object}}
+      responses:
+        '200': {description: Durably accepted or verification request accepted}
+        '400': {description: Invalid signed payload}
+        '401': {description: Signature invalid}
+        '413': {description: Body exceeds one MiB}
+        '503': {description: Messaging disabled or database unavailable}
+  /ai/drafts/{id}:
+    get:
+      summary: Load an owned active draft for LINE Edit on web
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Same draft data as AI parse, without calling the provider or saving expenses}
+        '404': {description: Draft not found for owner}
+        '409': {description: Already confirmed}
+        '410': {description: Expired or cancelled}
+  /budgets:
+    get:
+      summary: List owned persisted budgets, including exact budget progress
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Envelope containing an array of saved plans; empty accounts return an empty array}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      summary: Create an owned plan; recurring automation defaults to false
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanPatch'}
+      responses:
+        '201': {description: Saved plan envelope}
+        '400': {description: Invalid fields or category}
+        '409': {description: Duplicate monthly category/currency budget or plan limit reached}
+  /budgets/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Get an owned plan with exact original-currency progress
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Saved plan envelope}
+        '404': {description: Plan not found for this owner}
+    patch:
+      summary: Update an owned plan; existing expenses remain unchanged
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanPatch'}
+      responses:
+        '200': {description: Updated saved plan}
+        '404': {description: Plan not found for this owner}
+    delete:
+      summary: Delete an owned plan while preserving generated expenses
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Plan deleted}
+        '404': {description: Plan not found for this owner}
+  /recurring-expenses:
+    get:
+      summary: List owned persisted recurring-expenses, including exact budget progress
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Envelope containing an array of saved plans; empty accounts return an empty array}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      summary: Create an owned plan; recurring automation defaults to false
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanPatch'}
+      responses:
+        '201': {description: Saved plan envelope}
+        '400': {description: Invalid fields or category}
+        '409': {description: Duplicate monthly category/currency budget or plan limit reached}
+  /recurring-expenses/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Get an owned plan with exact original-currency progress
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Saved plan envelope}
+        '404': {description: Plan not found for this owner}
+    patch:
+      summary: Update an owned plan; existing expenses remain unchanged
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanPatch'}
+      responses:
+        '200': {description: Updated saved plan}
+        '404': {description: Plan not found for this owner}
+    delete:
+      summary: Delete an owned plan while preserving generated expenses
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Plan deleted}
+        '404': {description: Plan not found for this owner}
+  /budgets/{id}/progress:
+    get:
+      summary: Exact spent, remaining and percentage for the owned category/currency/local month
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Saved budget envelope including spent, remaining, percentage and timezone}
+        '404': {description: Budget not found for this owner}
+  /incomes:
+    get:
+      summary: Owned income records, received/spent/net totals and source breakdown
+      description: Summary covers the full period independent of pagination; all totals use one original currency and the saved timezone. Net change is income minus expenses, not a bank balance.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: month, in: query, schema: {type: string}, description: YYYY-MM; cannot be combined with start_date/end_date}
+        - {name: start_date, in: query, schema: {type: string, format: date}}
+        - {name: end_date, in: query, schema: {type: string, format: date}}
+        - {name: currency, in: query, schema: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Envelope data includes items, total, page, limit, start_date, end_date, currency, timezone and summary with received/spent/net decimal strings and sources array}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      summary: Record income separately from expenses
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IncomePatch'}
+      responses:
+        '201': {description: Saved income record}
+        '400': {description: Missing or invalid income fields}
+  /incomes/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read an owned income record
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Saved income record}
+        '404': {description: Income not found for this owner}
+    patch:
+      summary: Update a nonempty subset of owned income fields
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IncomePatch'}
+      responses:
+        '200': {description: Updated income record}
+        '404': {description: Income not found for this owner}
+    delete:
+      summary: Delete owned income while preserving expense records
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Income deleted}
+        '404': {description: Income not found for this owner}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Opaque MyExpense access token; expires in 15 minutes
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: myexpense_refresh
+      description: Host-only HttpOnly SameSite=Lax cookie; Secure on HTTPS deployments
+  parameters:
+    ReportStartDate:
+      name: start_date
+      in: query
+      description: Inclusive YYYY-MM-DD in the saved timezone; defaults to the first day of the current local month
+      schema: {type: string, format: date}
+    ReportEndDate:
+      name: end_date
+      in: query
+      description: Inclusive YYYY-MM-DD in the saved timezone; defaults to today
+      schema: {type: string, format: date}
+    ReportCurrency:
+      name: currency
+      in: query
+      description: One original currency, defaulting to the saved preference; no currency conversion or mixed totals
+      schema: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
+    ReportCategory:
+      name: category_id
+      in: query
+      description: Exact category ID; a foreign or unreferenced category yields an empty scoped report
+      schema: {type: string, format: uuid}
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema: {type: string, enum: [google, line]}
+    FrontendOrigin:
+      name: Origin
+      in: header
+      required: true
+      description: Must exactly match configured FRONTEND_URL. Browsers supply this header.
+      schema: {type: string, example: 'http://localhost:8080'}
+  schemas:
+    IncomePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Create requires amount, source and income_date; currency defaults to the saved preference. Empty description defaults to source. PATCH updates only supplied fields.
+      properties:
+        amount: {type: string, example: '30000.1234'}
+        source: {type: string, minLength: 1, maxLength: 100}
+        currency: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
+        income_date: {type: string, description: YYYY-MM-DD in the saved timezone or RFC3339 timestamp}
+        description: {type: string, maxLength: 200}
+        notes: {type: string, maxLength: 2000}
+    PlanPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Creation requires name, amount and date. Budget category_id may be empty or omitted for All categories; recurring plans require category_id. Currency defaults to the saved preference. Timezone is captured at creation. Amounts remain decimal strings. Budget frequency is monthly and automation is off. Recurring enabled defaults to false; each due occurrence is generated transactionally at most once.
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        amount: {type: string, example: '1000.1234'}
+        currency: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
+        category_id: {type: string, description: 'Category UUID; empty or omitted for an all-category budget. Required for recurring expenses.'}
+        date: {type: string, format: date}
+        frequency: {type: string, enum: [daily, weekly, monthly, yearly], default: monthly}
+        enabled: {type: boolean, default: false}
+    Envelope:
+      type: object
+      required: [success, message, data, errors]
+      properties:
+        success: {type: boolean}
+        message: {type: string}
+        data: {nullable: true}
+        errors:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              field: {type: string}
+              code: {type: string}
+              message: {type: string}
+    Session:
+      type: object
+      required: [access_token, token_type, expires_in, redirect_to]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, enum: [Bearer]}
+        expires_in: {type: integer, example: 900}
+        redirect_to: {type: string, enum: ['/dashboard', '/profile']}
+    Report:
+      type: object
+      required: [period, start_date, end_date, timezone, currency, category_id, total, count, average, rows, categories]
+      properties:
+        period: {type: string, enum: [daily, weekly, monthly, summary]}
+        start_date: {type: string, format: date}
+        end_date: {type: string, format: date}
+        timezone: {type: string, example: Asia/Bangkok}
+        currency: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
+        category_id: {type: string, format: uuid, nullable: true}
+        total: {type: string, description: Exact sum of original amounts with four decimal places}
+        count: {type: integer, format: int64, minimum: 0}
+        average: {type: string, description: Original-amount average rounded to four decimal places}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [start_date, end_date, total, count, average, partial]
+            properties:
+              start_date: {type: string, format: date, description: Calendar bucket start; may precede the filter start for weeks or months}
+              end_date: {type: string, format: date, description: Calendar bucket end; may follow the filter end for weeks or months}
+              total: {type: string}
+              count: {type: integer, format: int64}
+              average: {type: string}
+              partial: {type: boolean, description: Only the selected dates contribute to this boundary bucket}
+        categories:
+          type: array
+          description: Nonempty category groups sorted by total descending; percentages are rounded to two places
+          items:
+            type: object
+            required: [category_id, name, available, total, count, percentage]
+            properties:
+              category_id: {type: string, format: uuid}
+              name: {type: string, description: Empty if a legacy invalid category reference is no longer visible}
+              available: {type: boolean, description: Whether the category name is shared or owned by this user}
+              total: {type: string}
+              count: {type: integer, format: int64}
+              percentage: {type: string}
+    AIDraft:
+      type: object
+      required: [draft_id, expenses, expires_at, timezone, requires_confirmation]
+      properties:
+        draft_id: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+        timezone: {type: string, example: Asia/Bangkok}
+        requires_confirmation: {type: boolean, enum: [true]}
+        expenses:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required: [description, amount, currency, suggested_category, category_id, expense_date, notes, unresolved_fields]
+            properties:
+              description: {type: string, nullable: true}
+              amount: {type: string, nullable: true, description: Exact decimal string; null when missing}
+              currency: {type: string, nullable: true}
+              suggested_category: {type: string, nullable: true}
+              category_id: {type: string, format: uuid, nullable: true, description: Resolved only against visible owned or shared categories}
+              expense_date: {type: string, format: date, nullable: true}
+              notes: {type: string}
+              unresolved_fields: {type: array, items: {type: string, enum: [description, amount, currency, category_id, expense_date]}}
+    Expense:
+      type: object
+      required: [id, amount, currency, description, category_id, expense_date, notes, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        amount: {type: string, description: Exact decimal string with four stored decimal places}
+        currency: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
+        description: {type: string}
+        category_id: {type: string, format: uuid}
+        expense_date: {type: string, format: date-time}
+        notes: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ExpensePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        amount: {type: string, pattern: '^[0-9]{1,16}(\.[0-9]{1,4})?$'}
+        currency: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
+        description: {type: string, minLength: 1, maxLength: 200}
+        category_id: {type: string, format: uuid}
+        expense_date: {type: string, description: Calendar date in saved timezone or RFC3339 timestamp}
+        notes: {type: string, maxLength: 2000}
+    Category:
+      type: object
+      required: [id, name, parent_id, icon, color, system, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 50}
+        parent_id: {type: string, format: uuid, nullable: true}
+        icon: {type: string}
+        color: {type: string}
+        system: {type: boolean, description: Shared defaults are read-only}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CategoryPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 50, description: Trimmed; control characters are rejected}
+        parent_id: {type: string, format: uuid, nullable: true, description: Null moves to root; omission preserves the parent}
+        icon: {type: string, pattern: '^[a-z][a-z0-9-]{0,39}$', default: tag}
+        color: {type: string, pattern: '^#[0-9a-fA-F]{6}$', default: '#688261'}
+    Settings:
+      type: object
+      required: [currency, timezone, language, date_format]
+      properties:
+        currency: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD], default: THB}
+        timezone: {type: string, default: Asia/Bangkok}
+        language: {type: string, enum: [en, th, lo], default: en}
+        date_format: {type: string, enum: ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'], default: 'DD/MM/YYYY'}
+    User:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        display_name: {type: string}
+        email: {type: string}
+        avatar_url: {type: string}
+        status: {type: string, enum: [active]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+  responses:
+    SavedReport:
+      description: Standard success envelope containing an original-currency saved-expense report
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                properties:
+                  data: {$ref: '#/components/schemas/Report'}
+    ExpenseSaved:
+      description: Success envelope containing a saved expense
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                properties:
+                  data: {$ref: '#/components/schemas/Expense'}
+    CategorySaved:
+      description: Success envelope containing a persisted category
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                properties:
+                  data: {$ref: '#/components/schemas/Category'}
+    CurrentSettings:
+      description: Standard success envelope containing persisted user settings
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                properties:
+                  data: {$ref: '#/components/schemas/Settings'}
+    ValidationFailed:
+      description: Invalid profile or settings field, unsupported field, malformed JSON, empty patch, or missing typed deletion confirmation
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Envelope'}
+    Success:
+      description: Operation succeeded
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Envelope'}
+    SessionIssued:
+      description: Standard success envelope with access token; refresh token delivered in Set-Cookie only
+      headers:
+        Set-Cookie:
+          schema: {type: string}
+          description: myexpense_refresh with HttpOnly, SameSite=Lax, host-only path /, and Secure on HTTPS
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                properties:
+                  data: {$ref: '#/components/schemas/Session'}
+    CurrentUser:
+      description: Standard success envelope with current user
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                properties:
+                  data: {$ref: '#/components/schemas/User'}
+    Unauthorized:
+      description: Invalid, expired, reused, or revoked authorization/session
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Envelope'}
+    Forbidden:
+      description: Missing or disallowed frontend Origin
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Envelope'}
+    RateLimited:
+      description: Authentication request limit exceeded
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Envelope'}
+    Unavailable:
+      description: Provider or authentication infrastructure unavailable; internal errors and credentials are not exposed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Envelope'}

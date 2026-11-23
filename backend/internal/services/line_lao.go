@@ -1,0 +1,28 @@
+package services
+
+var lineLao = map[string]string{
+	"Income":          "ລາຍຮັບ",
+	"Income saved:\n": "ບັນທຶກລາຍຮັບແລ້ວ:\n",
+	"Income cancelled. Only the income from this message was removed.":                                       "ຍົກເລີກລາຍຮັບແລ້ວ. ລຶບສະເພາະລາຍຮັບຈາກຂໍ້ຄວາມນີ້.",
+	"Cancel within 10 minutes. Edit on the website.\n":                                                       "ຍົກເລີກໄດ້ພາຍໃນ 10 ນາທີ. ແກ້ໄຂໃນເວັບໄດ້.\n",
+	"Income action expired. Check your saved income on the website.":                                         "ປຸ່ມລາຍຮັບໝົດອາຍຸແລ້ວ. ກວດສອບລາຍຮັບທີ່ບັນທຶກໄວ້ໃນເວັບ.",
+	"Income was not saved. Send /income with a clear source, amount and currency, or add it on the website.": "ຍັງບໍ່ໄດ້ບັນທຶກລາຍຮັບ. ສົ່ງ /income ຕາມດ້ວຍແຫຼ່ງທີ່ມາ ຈຳນວນເງິນ ແລະສະກຸນເງິນ ຫຼືເພີ່ມໃນເວັບ.",
+	"Income: /income salary 30000 THB":                                                                       "ລາຍຮັບ: /income ເງິນເດືອນ 30000 THB",
+	"Saved:\n":                                                                                               "ບັນທຶກແລ້ວ:\n",
+	"Cancel":                                                                                                 "ຍົກເລີກ", "Edit": "ແກ້ໄຂ", "Edit on web": "ແກ້ໄຂໃນເວັບ", "Open expenses": "ເບິ່ງຄ່າໃຊ້ຈ່າຍ", "Profile": "ໂປຣໄຟລ໌",
+	"Cancelled. The expenses from this message were removed.":                                                          "ຍົກເລີກແລ້ວ. ລຶບຄ່າໃຊ້ຈ່າຍຈາກຂໍ້ຄວາມນີ້ແລ້ວ.",
+	"Cancelled. Any expenses saved from this message were removed.":                                                    "ຍົກເລີກແລ້ວ. ລຶບຄ່າໃຊ້ຈ່າຍທີ່ບັນທຶກຈາກຂໍ້ຄວາມນີ້ແລ້ວ.",
+	"Cancel is available for 10 minutes after parsing. You can edit on the web.\n":                                     "ຍົກເລີກໄດ້ພາຍໃນ 10 ນາທີຫຼັງແຍກຂໍ້ຄວາມ. ທ່ານສາມາດແກ້ໄຂໃນເວັບໄດ້.\n",
+	"This action has expired or is no longer available. Check your saved expenses on the web.":                         "ປຸ່ມນີ້ໝົດອາຍຸຫຼືບໍ່ພ້ອມໃຊ້ແລ້ວ. ກວດສອບຄ່າໃຊ້ຈ່າຍທີ່ບັນທຶກໄວ້ໃນເວັບ.",
+	"Reviewed expenses saved to your account.":                                                                         "ບັນທຶກຄ່າໃຊ້ຈ່າຍທີ່ກວດສອບແລ້ວໃນບັນຊີ.",
+	"These expenses were already saved. No duplicates were created.":                                                   "ຄ່າໃຊ້ຈ່າຍນີ້ບັນທຶກແລ້ວ. ບໍ່ມີການສ້າງລາຍການຊ້ຳ.",
+	"This action has expired or was cancelled. Existing saved expenses are unchanged; edit or delete them on the web.": "ປຸ່ມນີ້ໝົດອາຍຸຫຼືຖືກຍົກເລີກແລ້ວ. ຄ່າໃຊ້ຈ່າຍເດີມຍັງຄົງຢູ່ ສາມາດແກ້ໄຂຫຼືລຶບໃນເວັບໄດ້.",
+	"A category is no longer available. Edit the draft on the web before saving.":                                      "ໝວດໝູ່ບໍ່ພ້ອມໃຊ້ແລ້ວ. ແກ້ໄຂຮ່າງໃນເວັບກ່ອນບັນທຶກ.",
+	"Some fields need your review. Open the draft on the web.":                                                         "ບາງຂໍ້ມູນຕ້ອງກວດສອບ. ເປີດຮ່າງໃນເວັບ.",
+	"Send up to 10 expenses as text. Complete expenses save immediately. Use Cancel to undo or Edit to change them on the web. Missing details must be completed first. Your saved currency and timezone are used.": "ສົ່ງຂໍ້ຄວາມຄ່າໃຊ້ຈ່າຍໄດ້ສູງສຸດ 10 ລາຍການ. ຂໍ້ມູນຄົບຈະບັນທຶກທັນທີ. ກົດຍົກເລີກເພື່ອລຶບ ຫຼືແກ້ໄຂໃນເວັບ. ຂໍ້ມູນທີ່ຂາດຕ້ອງຕື່ມໃຫ້ຄົບກ່ອນ. ລະບົບໃຊ້ສະກຸນເງິນແລະເຂດເວລາທີ່ບັນທຶກໄວ້.",
+	"Use /help, /settings, /diary expense, or send an expense directly. Other commands are not available yet.":                                                                                                      "ໃຊ້ /help, /settings, /diary ຕາມດ້ວຍລາຍຈ່າຍ ຫຼືສົ່ງຄ່າໃຊ້ຈ່າຍໂດຍກົງ. ຄຳສັ່ງອື່ນຍັງບໍ່ພ້ອມໃຊ້.",
+	"Please wait a minute before sending more expenses.": "ກະລຸນາລໍຖ້າໜຶ່ງນາທີກ່ອນສົ່ງຄ່າໃຊ້ຈ່າຍເພີ່ມ.",
+	"I couldn't prepare this draft. Send clear descriptions and amounts (up to 10 expenses, 4000 characters), or add them on the web. Please try again if AI is unavailable.": "ບໍ່ສາມາດກຽມຮ່າງໄດ້. ກະລຸນາລະບຸລາຍລະອຽດແລະຈຳນວນເງິນໃຫ້ຊັດເຈນ (ບໍ່ເກີນ 10 ລາຍການ ແລະ 4000 ຕົວອັກສອນ) ຫຼືເພີ່ມໃນເວັບ. ຖ້າ AI ບໍ່ພ້ອມໃຊ້ ກະລຸນາລອງໃໝ່.",
+	"Missing or invalid details — complete on the web:\n":         "ຂໍ້ມູນບໍ່ຄົບຫຼືບໍ່ຖືກຕ້ອງ — ກະລຸນາແກ້ໄຂໃນເວັບ:\n",
+	"\nExpires in 10 minutes. Nothing has been saved. Timezone: ": "\nໝົດອາຍຸພາຍໃນ 10 ນາທີ. ຍັງບໍ່ມີການບັນທຶກ. ເຂດເວລາ: ",
+}

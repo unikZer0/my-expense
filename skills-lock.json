@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "skills": {
+    "backend-development": {
+      "source": "mrgoonie/claudekit-skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/backend-development/SKILL.md",
+      "computedHash": "19a6a72ddb96062c3edef801451bd721726dd571f7db221f0b4d83ad70aad114"
+    },
+    "react-ts-component-standards": {
+      "source": "fh332393900/mastodon-client",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/react-ts-component-standards/SKILL.md",
+      "computedHash": "04cd054eeb9b394be803e309031fb73cae8c4a1d30c08186517a3e00e3b3cd0d"
+    }
+  }
+}

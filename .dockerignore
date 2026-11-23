@@ -1,0 +1,5 @@
+.git
+.env*
+aiKey.txt
+**/node_modules
+**/dist

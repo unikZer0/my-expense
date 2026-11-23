@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+aiKey.txt
+node_modules/
+dist/
+bin/
+*.exe
+*.log
+.cache/
+coverage/

@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: myexpense
+      POSTGRES_PASSWORD: myexpense123
+      POSTGRES_DB: myexpense
+    ports: ['127.0.0.1:5432:5432']
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U myexpense -d myexpense']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    ports: ['127.0.0.1:6379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  migrate:
+    image: migrate/migrate:v4.18.3
+    volumes: ['./backend/migrations:/migrations:ro']
+    command: ['-path', '/migrations', '-database', 'postgres://myexpense:myexpense123@postgres:5432/myexpense?sslmode=disable', 'up']
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://myexpense:myexpense123@postgres:5432/myexpense?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      API_PORT: '8000'
+    ports: ['127.0.0.1:8000:8000']
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+  web:
+    build: ./frontend
+    ports: ['127.0.0.1:8080:80']
+    depends_on: [api]
+volumes:
+  postgres_data:

@@ -1,0 +1,46 @@
+import { useI18n } from '../features/i18n/I18nProvider';
+import { AIQuickEntry } from '../components/AIQuickEntry';
+import type { AIParserModel } from '../features/ai/useAIParserModel';
+import { SpendingDonut } from '../components/SpendingDonut';
+import { ExpenseCards } from '../components/ExpenseCards';
+import { Icon } from '../components/Icon';
+import { cents, formatDate, money, type Period, type useDashboardModel } from '../features/dashboard/useDashboardModel';
+interface DashboardViewProps {
+    aiParser?: AIParserModel;
+    model: ReturnType<typeof useDashboardModel>;
+}
+const periods: Period[] = ['Today', 'This week', 'This month', 'Custom'];
+export function DashboardView({ model: m, aiParser }: DashboardViewProps) {
+    const { tr, money, formatDate, categoryLabel, expenseDescription } = useI18n();
+    const { maxDaily, categoryNames: categories } = m;
+    return (<div className="dashboard-content">
+        <div className="dashboard-heading"><div><div className="dashboard-eyebrow">{tr("A LITTLE MORE CLARITY")}</div><h1>{tr("Your spending, at a glance")}<span>.</span></h1><p>{tr("Small moments add up. Here\u2019s your bigger picture.")}</p></div><button ref={m.addButtonRef} className="primary-button" onClick={m.openAdd}><Icon name="plus" size={17}/>{tr("Add expense")}</button></div>
+        <div className="demo-notice">{tr("You\u2019re exploring sample data. Changes last for this session only.")}</div>
+        <div className="dashboard-filters"><div className="period-tabs" aria-label={tr("Spending period")}>{periods.map(period => <button key={period} aria-pressed={m.period === period} className={m.period === period ? 'selected' : ''} onClick={() => m.setPeriod(period)}>{tr(period)}</button>)}</div><span className="date-range"><Icon name="calendar" size={15}/>{formatDate(m.from)} – {formatDate(m.to)}<span className="currency-pill">THB</span></span></div>
+        {m.period === 'Custom' && <div className="custom-dates"><label>{tr("Start date")}<input type="date" required value={m.start} onChange={e => { if (e.target.value)
+        m.setStart(e.target.value); }}/></label><label>{tr("End date")}<input type="date" required value={m.end} onChange={e => { if (e.target.value)
+        m.setEnd(e.target.value); }}/></label>{m.rangeError && <p role="alert">{tr(m.rangeError)}</p>}</div>}
+        <section className="metric-grid" aria-label={tr("Spending summary")}>
+          <article className="metric-card metric-featured"><div><span>{tr("Total spending")}</span><Icon name="wallet" size={18}/></div><strong>{money(m.total)}</strong><small>{tr("Original amounts \u00B7 Thai baht")}</small></article>
+          <article className="metric-card"><div><span>{tr("Transactions")}</span><Icon name="tag" size={18}/></div><strong>{m.count}<span className="metric-unit">{tr(" expenses")}</span></strong><small>{m.count ? tr("{0} average per expense", { "0": money(Math.round(m.total / m.count)) }) : tr("Your next expense starts the story")}</small></article>
+          <article className="metric-card"><div><span>{tr("Previous period")}</span><Icon name="chart" size={18}/></div><strong className="comparison-value">{tr(m.comparison)}</strong><small>{tr("Compared with the preceding ")}{m.daily.length}{tr(" days")}</small></article>
+        </section>
+        <div className="dashboard-charts">
+          <section className="dashboard-card trend-card" id="spending-trend"><div className="card-heading"><div><h2>{tr("The daily picture")}</h2><p>{tr("Your spending rhythm, one day at a time.")}</p></div><span className="chart-key"><i />{tr("Spending")}</span></div>
+            <div className="trend-plot"><div className="y-axis"><span>{money(maxDaily)}</span><span>{money(Math.round(maxDaily / 2))}</span><span>฿0</span></div><div className="daily-bars">{m.daily.map(day => <button key={day.date} style={{ height: `${Math.max(day.value / maxDaily * 100, 2)}%` }} className={m.selectedDate === day.date ? 'active-bar' : ''} title={tr("{0}: {1} \u2014 filter expenses", { "0": formatDate(day.date), "1": money(day.value) })} aria-label={tr("{0}: {1}. Filter expenses.", { "0": formatDate(day.date), "1": money(day.value) })} aria-pressed={m.selectedDate === day.date} onClick={() => m.setSelectedDate(m.selectedDate === day.date ? '' : day.date)}/>)}</div></div>
+            <div className="trend-labels"><span>{formatDate(m.from)}</span><span>{tr("Click a bar to explore")}</span><span>{formatDate(m.to)}</span></div>
+          </section>
+          <section className="dashboard-card category-card" id="category-breakdown"><div className="card-heading"><div><h2>{tr("Where it went")}</h2><p>{tr("Every little piece of the picture.")}</p></div><Icon name="tag" size={18}/></div><div className="category-content"><SpendingDonut categories={m.categoryTotals} total={m.total}/><div className="category-legend">{m.categoryTotals.map(category => <button key={category.name} className={m.category === category.name ? 'legend-selected' : ''} aria-pressed={m.category === category.name} onClick={() => m.setCategory(m.category === category.name ? '' : category.name)}><i style={{ background: category.color }}/><span>{categoryLabel(category.name)}</span><strong>{m.total ? Math.round(category.value / m.total * 100) : 0}%</strong><small>{money(category.value)}</small></button>)}</div></div></section>
+        </div>
+        {aiParser ? <AIQuickEntry model={aiParser}/> : <section className="quick-entry"><span className="quick-icon"><Icon name="sparkle" size={25}/></span><div className="quick-description"><h2>{tr("Less typing. More living.")}</h2><p>{tr("Try a quick entry, then review before adding.")}</p></div><form onSubmit={m.parseQuickEntry}><label className="sr-only" htmlFor="quick-text">{tr("Quick expense entry")}</label><input id="quick-text" value={m.quickText} onChange={e => m.setQuickText(e.target.value)} placeholder={tr("Lunch 80, coffee 60, taxi 120")} maxLength={1000} required/><button ref={m.quickButtonRef} type="submit" className="primary-button">{tr("Review")}<Icon name="arrow" size={16}/></button></form><small>{tr("Demo text parser \u00B7 AI connection coming later")}</small></section>}
+
+        <section className="dashboard-card expenses-card" id="recent-expenses"><div className="card-heading"><div><h2>{m.showAll ? tr("Your expenses") : tr("Recent expenses")}</h2><p>{tr("The everyday moments behind the numbers.")}</p></div><button className="text-button" onClick={() => m.setShowAll(!m.showAll)}>{m.showAll ? tr("Show recent") : tr("View all expenses")}<Icon name="arrow" size={15}/></button></div>
+          <div className="table-filters"><label className="search-field"><Icon name="search" size={16}/><span className="sr-only">{tr("Search expenses")}</span><input value={m.search} onChange={e => m.setSearch(e.target.value)} placeholder={tr("Find an expense\u2026")}/></label><label><span className="sr-only">{tr("Filter by category")}</span><select value={m.category} onChange={e => m.setCategory(e.target.value as typeof m.category)}><option value="">{tr("All categories")}</option>{categories.map(category => <option key={category} value={category}>{categoryLabel(category)}</option>)}</select></label>{m.selectedDate && <button className="filter-chip" onClick={() => m.setSelectedDate('')}>{formatDate(m.selectedDate)} ×</button>}</div>
+          <div className="table-scroll expense-table-desktop"><table><thead><tr><th>{tr("Description")}</th><th>{tr("Category")}</th><th>{tr("Date")}</th><th className="amount-cell">{tr("Amount")}</th><th><span className="sr-only">{tr("Actions")}</span></th></tr></thead><tbody>{m.rows.map(expense => <tr key={expense.id}><td><div className="expense-description"><span className={`expense-icon category-${categories.indexOf(expense.category)}`}><Icon name={expense.category === 'Food' ? 'coffee' : expense.category === 'Transport' ? 'ride' : 'wallet'} size={17}/></span><strong>{expenseDescription(expense)}</strong></div></td><td><span className={`category-label category-${categories.indexOf(expense.category)}`}>{categoryLabel(expense.category)}</span></td><td>{formatDate(expense.date)}</td><td className="amount-cell">{money(cents(expense.amount))}</td><td><div className="row-actions"><button onClick={() => m.edit(expense)} aria-label={tr("Edit {0}", { "0": expenseDescription(expense) })}>{tr("Edit")}</button><button onClick={() => m.setDeleteTarget(expense)} aria-label={tr("Delete {0}", { "0": expenseDescription(expense) })}>{tr("Delete")}</button></div></td></tr>)}</tbody></table></div>
+          <ExpenseCards expenses={m.rows} onEdit={m.edit} onDelete={m.setDeleteTarget}/>
+          {!m.rows.length && <div className="empty-expenses"><Icon name="wallet" size={30}/><h3>{tr("No expenses here yet")}</h3><p>{tr("Try another filter, or add a little moment from your day.")}</p><button className="text-button" onClick={m.openAdd}>{tr("Add an expense")}<Icon name="plus" size={16}/></button></div>}
+          <div className="table-footer">{tr("Showing ")}{m.rows.length}{tr(" of ")}{m.filtered.length}{tr(" expenses")}<span>{tr("All times in Asia/Bangkok")}</span></div>
+        </section>
+        <footer className="dashboard-footer"><span>{tr("A little more mindful, every day.")}</span><span>{tr("MyExpense \u00B7 Frontend preview")}</span></footer>
+      </div>);
+}
