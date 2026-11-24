@@ -67,7 +67,7 @@ func main() {
 	plans := &services.PlanService{Repo: &repositories.PlanRepository{Pool: pool}, Expenses: expenses, Settings: settings}
 	reports := &services.ReportService{Repo: &repositories.ReportRepository{Pool: pool}, Settings: settings}
 	income := &services.IncomeService{Repo: &repositories.IncomeRepository{Pool: pool}, Expenses: expenses, Settings: settings, Provider: ai.Provider, JSONOutput: !cfg.AI.EnableThinking}
-	line := &services.LineService{Income: income, Repo: &repositories.LineRepository{Pool: pool}, Messenger: repositories.NewLineClient(cfg.LineMessaging.AccessToken, nil), Parser: parser, Settings: settings, Secret: cfg.LineMessaging.Secret, BasicID: cfg.LineMessaging.BasicID, FrontendURL: cfg.FrontendURL, Enabled: cfg.LineMessaging.Configured()}
+	line := &services.LineService{ConversationEnabled: true, ConversationProvider: ai.Provider, ConversationJSON: !cfg.AI.EnableThinking, Reports: reports, Plans: plans, Categories: categories, Expenses: expenses, Income: income, Repo: &repositories.LineRepository{Pool: pool}, Messenger: repositories.NewLineClient(cfg.LineMessaging.AccessToken, nil), Parser: parser, Settings: settings, Secret: cfg.LineMessaging.Secret, BasicID: cfg.LineMessaging.BasicID, FrontendURL: cfg.FrontendURL, Enabled: cfg.LineMessaging.Configured()}
 	(&handlers.AuthHandler{Service: auth, Users: users, Settings: settings, Categories: categories, Expenses: expenses, AI: ai, AIParser: parser, Reports: reports, Plans: plans, Income: income, Line: line, FrontendURL: cfg.FrontendURL, SecureCookies: cfg.SecureCookies}).Register(e)
 	// Avoid trusting spoofed forwarding headers for authentication rate limits.
 	e.IPExtractor = echo.ExtractIPDirect()

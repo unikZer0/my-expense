@@ -9,3 +9,9 @@ bin/
 *.log
 .cache/
 coverage/
+.agents/
+.claude/
+
+# Local test scripts, outputs, and newly created Go tests
+/tests/
+*_test.go

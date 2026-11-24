@@ -1,127 +1,107 @@
 # MyExpense LINE Bot Commands
 
-Status: Proposed command specification. This document describes intended behavior; it does not indicate that the commands are implemented.
+Status: Implemented. Commands use saved account data; they do not return sample data. Supported response languages: English (`en`), Thai (`th`), and Lao (`lo`).
 
 Related specification: [API_SPEC.md](API_SPEC.md).
 
+## Connect your account
+
+Connect LINE Login once in MyExpense → Profile, then add the official bot as a friend and use its private chat. LINE Login and Messaging channels must belong to the same LINE provider. No linking code is needed. Group and room messages are ignored. Unlinked users can read `/help`; private data and setting changes require an active linked account.
+
 ## Command reference
 
-Square brackets indicate optional arguments. `|` separates alternatives.
+Square brackets indicate optional arguments. Alternatives are separated by `|`.
 
-| Command | Example | Result |
+| Command | Example | Behavior |
 |---|---|---|
-| `/help` | `/help` | Show available commands and examples. |
-| `/link CODE` | `/link A8X29B` | Connect LINE to an existing MyExpense account using a short-lived linking code. |
-| `/settings` | `/settings` | Show the current language, default currency, and timezone. |
-| `/language th\|en` | `/language th` | Set the preferred language to Thai or English. |
-| `/currency CODE` | `/currency THB` | Set the default currency for new expenses without changing historical transactions. |
-| `/timezone ZONE` | `/timezone Asia/Bangkok` | Set a valid IANA timezone. |
-| `/add TEXT` | `/add ข้าว 50 กาแฟ 60` | Parse one or more expenses into drafts for review. |
-| `/confirm` | `/confirm` | Confirm and save the pending expense draft. |
-| `/cancel` | `/cancel` | Discard the pending expense draft. |
-| `/recent` | `/recent` | Show recent expenses with detail, edit, and delete buttons. |
-| `/undo` | `/undo` | Undo the latest eligible operation. |
-| `/categories` | `/categories` | Show the available expense categories. |
-| `/today` | `/today` | Show today's spending in the user's timezone. |
-| `/day DATE` | `/day 2026-11-10` | Show spending for a specific date. |
-| `/week [OFFSET\|DATE]` | `/week -1` or `/week 2026-10-14` | Show the current week, a relative week, or the week containing a date. |
-| `/month [OFFSET\|YYYY-MM]` | `/month -1` or `/month 2026-09` | Show the current month, a relative month, or a specific month. |
-| `/year [OFFSET\|YYYY]` | `/year -1` or `/year 2025` | Show the current year, a relative year, or a specific year. |
-| `/summary START END` | `/summary 2026-09-01 2026-10-15` | Show spending for an inclusive custom date range. |
-| `/budget [YYYY-MM]` | `/budget 2026-11` | Show monthly budgets and progress. **Phase 2.** |
+| `/help` | `/help` | Show commands and examples. |
+| `/settings` | `/settings` | Show saved language, default currency, and timezone. |
+| `/language CODE` | `/language lo` | Save `en`, `th`, or `lo`; acknowledge in the selected language. |
+| `/currency CODE` | `/currency LAK` | Save THB, LAK, USD, EUR, JPY, or SGD as the default for future entries. |
+| `/timezone ZONE` | `/timezone Asia/Vientiane` | Save a valid IANA timezone, including Asia/Bangkok or UTC. |
+| `/diary TEXT` | `/diary ข้าว 50 กาแฟ 60` | Parse and immediately save complete expenses, up to 10 per message. |
+| `/add TEXT` | `/add ข้าว 50` | Alias for `/diary`. |
+| Plain expense text | `ກາເຟ 20000 ກີບ` | Same expense flow without a command. |
+| `/income-report [YYYY-MM] [CURRENCY]` | `/income-report 2026-11 THB` | Show saved income, spending, net change, and up to ten income sources; no currency conversion. |
+| `/income TEXT` | `/income เงินเดือน 30000 THB` | Save income separately, including its source, amount, currency, and date. |
+| Income aliases | `รายรับ เงินเดือน 30000 THB` | `income`, `รายรับ`, and `ລາຍຮັບ` also identify income. |
+| `/recent` | `/recent` | Show the five most recent expenses with links to edit or delete on the website. |
+| `/categories` | `/categories` | Show available categories and parent relationships; long lists continue on the website. |
+| `/today` | `/today` | Show today's spending in the saved timezone. |
+| `/details DATE` or `/details START END [PAGE]` | `/details 2026-11-22` | List each saved expense with description, original currency/amount, category, and local date/time. Ten per page; More expenses continues in chat. |
+| `/day DATE` | `/day 2026-11-10` | Show a specific day's spending. |
+| `/week [OFFSET or DATE]` | `/week -1` or `/week 2026-10-14` | Show a calendar week, Monday through Sunday. |
+| `/month [OFFSET or YYYY-MM]` | `/month -1` or `/month 2026-11` | Show a calendar month. |
+| `/year [OFFSET or YYYY]` | `/year -1` or `/year 2026` | Show a calendar year. |
+| `/summary START END` | `/summary 2026-11-01 2026-11-23` | Show an inclusive custom date range, up to 3,660 calendar days. |
+| `/budget [YYYY-MM]` | `/budget 2026-11` | Show saved overall/category budgets, spending, and remaining amounts for the month. |
+| `/undo` | `/undo` | Show the latest eligible LINE expense or income save with its specific Cancel button. Press Cancel to remove that batch. |
+
+## Saving and editing
+
+Complete expense and income entries save immediately. The saved message includes **Cancel** (available for ten minutes) and **Edit** links to the website. Income requires a source and an amount. Missing or invalid values save nothing and return instructions to complete the entry. Expense drafts can be completed on the website. The website's AI parser retains its separate review/confirm flow.
+
+Buttons are bound to the specific account and batch. Duplicate webhook delivery and retries do not create duplicate financial records. Cancel removes only that message's saved records; unrelated expenses and income remain unchanged. Old or expired buttons cannot cancel another batch. `/undo` redisplays the latest eligible batch for review; it does not delete on receipt of the text command. Use the original saved message to cancel a different eligible batch.
+
+`/confirm` and `/cancel` are legacy guidance commands: they explain immediate saving and specific Cancel/Edit buttons. They do not act on an unspecified pending draft. `/link` directs users to Profile; it does not accept linking codes. There is no standalone bot delete command: edit/delete links open the website, where deletion requires confirmation.
+
+Expense/income extraction requires the configured Alibaba Cloud Model Studio provider. Reports, budgets, categories, and settings commands query backend services directly and do not invoke AI.
 
 ## Period selection
 
-- `/week`, `/month`, and `/year` without an argument select the current calendar period.
-- Relative offsets are measured from the current period, not from a previously viewed summary.
-- `-1` means the previous period, `-2` means two periods ago, and `+1` means the next period. `0` means the current period.
-- Dates use `YYYY-MM-DD`, months use `YYYY-MM`, and years use `YYYY`. Use an explicit `+` or `-` for nonzero offsets to distinguish them from years.
-- Weeks run from Monday through Sunday.
-- `/week DATE` selects the Monday–Sunday week containing that date.
-- All date boundaries use the user's configured IANA timezone. The default is `Asia/Bangkok`.
-- Custom ranges include both the start date and the end date. Reject an end date earlier than the start date.
-- For database queries, convert local boundaries to UTC and use an inclusive start and exclusive start of the following day. Do not assume every local day is exactly 24 hours.
-- A future or empty period returns a clear no-expenses state rather than invented spending.
+- Without arguments, `/week`, `/month`, and `/year` choose the current period in the saved timezone, based on the incoming message timestamp.
+- Offsets are relative to that current period. `-1` means previous, `-2` means two periods ago, `+1` means next, and `0` means current. Use an explicit sign for nonzero offsets; supported offsets range from -1,000 to +1,000 within valid years.
+- Dates use `YYYY-MM-DD`, months `YYYY-MM`, years `YYYY`. Invalid dates, reversed ranges, excessive ranges, and extra arguments return usage guidance without changing data.
+- Weeks begin on Monday. `/week 2026-10-14` selects October 12–18, 2026.
+- All report date boundaries use the saved IANA timezone. Local calendar arithmetic handles daylight-saving transitions rather than assuming every day is 24 hours.
+- **Previous** and **Next** buttons send commands containing absolute dates for the displayed period. They move from that displayed period, even when the message is old. Custom ranges move by the same number of calendar days without overlap.
+- **Choose period** displays `/help` with date/month/year/custom-range syntax. **Open website** opens the full Reports page.
+- Empty periods clearly state that no expenses match; future periods never invent spending.
 
-### Examples
+## Report and budget responses
 
-| Input | Selected period |
+Spending summaries show the exact dates, timezone, transaction counts, original-currency totals, and every category per currency. Long summaries are split into multiple LINE messages. If more than five messages are needed, use More categories / Earlier categories to continue in chat; no rows are discarded. Continuation buttons retain the period type, for example `/month 2026-11 2` or `/summary START END PAGE` (page numbers start at 1). The six supported currencies are queried separately and never added together or converted. Full category breakdowns remain available on the website. PostgreSQL computes decimal totals; AI does not calculate reports. Income is excluded from spending totals.
+
+`/budget` reads persisted monthly budgets, including All categories budgets and category budgets. Each plan's existing saved timezone and original currency determine progress. Budgets with different scopes can overlap; the bot does not sum them into a new budget total. Up to eight budgets appear in chat; the website shows the full list. Budget months must be between 1900-01 and 2100-12.
+
+`/recent` lists five expenses. `/categories` lists up to twenty categories. Long descriptions are shortened for chat, while saved records remain unchanged. Names, descriptions, and income sources retain their original language.
+
+## Preferences and errors
+
+Currency changes affect defaults for future entries and do not convert or rewrite historical amounts. Timezone changes affect future command period selection. Language changes apply to bot responses and the website. Validation is shared with the website; invalid arguments do not change saved preferences.
+
+Unknown commands return a short `/help` suggestion. Private data is scoped to the linked internal user and active LINE account. Disconnected or mismatched bindings cannot query data, modify preferences, or use undo actions. Provider errors never expose credentials or internal details.
+
+## Verification
+
+Unit tests cover date selection, explicit periods, relative offsets, leap years, invalid arguments, navigation, and daylight-saving calendar arithmetic. PostgreSQL integration tests process signed webhooks through the worker and verify saved summaries, currency separation, monthly budget progress, settings changes, recent expenses, category listing, undo selection/expiry, and account isolation. Test messages use isolated schemas and a mock AI provider; they do not send live LINE messages.
+Spending summaries include **View expenses** to list individual saved records for the displayed dates inside LINE. Details include all original currencies without combining them. Example: /day 2026-11-22 → View expenses, or send /details 2026-11-22 directly. Empty days show no expenses.
+
+## Natural conversation
+
+Ordinary English, Thai, and Lao messages are interpreted by the configured Alibaba provider before choosing a backend operation. Explicit slash commands bypass interpretation and remain available when conversational AI is unavailable. `/diary`, `/add`, and `/income` retain their existing dedicated parsers and immediate-save flow.
+
+| Message | Behavior |
 |---|---|
-| `/week` | Current Monday–Sunday week. |
-| `/week -1` | Previous Monday–Sunday week. |
-| `/week 2026-10-14` | October 12–18, 2026. |
-| `/month` | Current calendar month. |
-| `/month -2` | Two calendar months before the current month. |
-| `/month 2026-09` | September 1–30, 2026. |
-| `/year` | Current calendar year. |
-| `/year -1` | Previous calendar year. |
-| `/year 2025` | January 1–December 31, 2025. |
-| `/summary 2026-09-01 2026-10-15` | September 1–October 15, 2026, inclusive. |
+| `can we talk` | A conversational reply; no financial record is created. |
+| `เดือนนี้ใช้ไปเท่าไร` | Run the backend monthly spending report. |
+| `วันนี้มีค่าใช้จ่ายอะไรบ้าง` | List today's saved expenses in chat. |
+| `แล้วเดือนก่อนล่ะ` | Use the previous report context to select an absolute previous month. |
+| `กาแฟ 60 บาท` | Parse the original current message and save a complete expense with Cancel/Edit. |
+| `ได้เงินเดือน 30000 บาท` | Parse the original current message and save income separately. |
+| `เดือนนี้ได้รายรับจากอะไรบ้าง` | Run the backend income report, including saved source totals. |
+| `เปลี่ยนภาษาเป็นลาว` | Validate and save the explicitly requested preference. |
+| `ลบอันนั้น` | Ask the user to choose and confirm via Review last save, Recent expenses, or Income. Never delete from an ambiguous text request. |
 
-## Summary responses
+The model selects an allowlisted command; it never executes SQL, arbitrary URLs, or financial calculations. Report replies come from backend services and PostgreSQL decimal totals. Clear financial writes require an amount in the current message, high routing confidence, and the existing parser's complete validation. Generated commands cannot create expenses/income. Missing fields, unsupported filters, hypotheticals, unclear requests, and low-confidence routes ask for clarification. For missing amount/source/description, resend the complete entry together; the bot does not silently combine amounts from older conversation into a new financial write.
 
-Every spending summary must show:
+Context is scoped to the active user and LINE account, retains up to six short conversation messages and the last report command, expires after thirty minutes, and is removed on unlink. Older input cannot overwrite newer context. Routing decisions are persisted against the webhook for retry stability; existing atomic expense/income receipts prevent duplicate financial writes. These routing receipts follow the webhook's existing thirty-day cleanup, while conversational history has its separate thirty-minute expiry. Up to twelve new natural-language interpretations per minute are allowed, in addition to the existing financial parsing limit. AI failures return a short command fallback; they never fall back to saving chat as expenses.
 
-- The exact date range and timezone.
-- Spending totals, separated by original currency.
-- The number of expenses.
-- A category breakdown where available.
-- A clear message when no expenses match the selected period.
+Automated tests cover conversational replies without writes, report routing and exact backend data, source summaries, natural expense/income entry, explicit-command bypass, multilingual replies, context follow-ups/expiry/ownership, invalid model responses, blocked commands, ambiguous management requests, provider failure, and stable crash recovery. An opt-in live-provider probe uses only neutral synthetic chat messages and an isolated empty account; it never sends a LINE message.
+## Category-filtered chat reports
 
-Provide **Previous**, **Next**, and **Choose period** buttons. Previous and Next move relative to the period displayed in that message. Choose period allows a date, month, year, or custom range. For custom ranges, Previous and Next move by the same number of local calendar days without overlapping the displayed range.
+Spending commands `/today`, `/day`, `/week`, `/month`, `/year`, `/summary`, and `/details` accept an optional `category=UUID` filter. The backend validates category access and queries the exact category, without descendants. For example: `/details 2026-11-01 2026-11-30 category=CATEGORY_UUID`.
 
-Financial calculations must be performed by the backend/database, not by AI. Preserve original transaction amounts and currencies. Do not combine different currencies into one total until a defined currency-conversion feature is implemented.
+Natural requests such as `อื่นๆ มีอะไรบ้าง` resolve Other as a specific saved category, not all expenses. Category names/aliases are supplied to the router from accessible categories; the backend also binds an explicitly mentioned category itself, so a model response that omits or contradicts it cannot silently broaden the query. A short confirmation such as `ใช่` preserves the category mentioned in the preceding clarification. Active filters persist across follow-ups, dates, pagination, summary buttons, and item-detail buttons. Explicit `ทุกหมวด` / `all categories` clears the filter. Replies identify the selected category as well as the dates and timezone. Read-only category lookups with a clear period execute directly, without an unnecessary confirmation step.
 
-## Expense entry and confirmation
-
-- Support natural-language expense messages without a command, for example `ข้าว 50 กาแฟ 60`.
-- Keep `/diary TEXT` as an alias for `/add TEXT`.
-- Parsing creates editable drafts; it never saves financial records automatically.
-- Show the description, amount, currency, category, and expense date before confirmation.
-- Missing or ambiguous values require clarification or user edits. Do not invent amounts, dates, or currencies.
-- Prefer **Confirm**, **Cancel**, **Edit**, and **Delete** buttons over requiring users to remember commands.
-- `/confirm` and `/cancel` refer to the user's pending draft. If no draft exists or it has expired, return a clear message.
-- Button actions identify the specific draft or expense and validate ownership. An old message must not confirm a different, newer draft.
-- Validate draft ownership, expiration, and every expense before saving. Save a batch atomically.
-- Repeated confirmations, duplicate webhook deliveries, and retries must not create duplicate expenses.
-- Destructive actions require confirmation.
-
-## Account linking and preferences
-
-- Users sign into MyExpense on the web before generating a LINE linking code.
-- Link codes expire after five minutes and must be single-use. An invalid or expired code returns instructions to generate another code.
-- LINE Login and LINE Messaging are separate integrations. Do not assume their user identifiers are interchangeable.
-- All commands involving settings, financial data, or account changes require a linked internal MyExpense user.
-- Unlinked users can access `/help` and `/link`; other commands return linking instructions without exposing financial data.
-- `/language` accepts `th` and `en`.
-- `/currency` accepts supported ISO currency codes. Changing the default currency does not rewrite past expenses.
-- `/timezone` accepts supported IANA timezone identifiers.
-- Confirm preference changes by showing the new value. `/settings` displays the current saved values.
-
-## Recent expenses and undo
-
-- `/recent` displays recent expenses with buttons for details, editing, and deletion.
-- Edits are reviewed and validated before saving. Deletion requires explicit confirmation.
-- `/undo` identifies the operation and affected expense or expenses before applying the reversal.
-- Offer an **Undo** button when an operation is eligible and state its expiration.
-- If the operation cannot be reversed or its undo window has expired, explain that clearly.
-- Undo eligibility, expiration, authorization, and idempotency are enforced by the backend.
-
-## Errors and unavailable features
-
-- Unknown commands return a short explanation and a `/help` suggestion.
-- Invalid arguments return a concise usage example without changing data.
-- Invalid dates, unsupported currencies, invalid timezones, and invalid ranges return actionable validation messages.
-- Provider failures return a controlled error without exposing credentials or internal details.
-- Until Phase 2 is available, `/budget` returns an unavailable-feature message rather than fabricated budget data.
-
-## Implementation decisions still required
-
-- Maximum expenses per draft and draft expiration.
-- Whether a new parse replaces the pending draft or requires explicitly resolving the existing one.
-- Which operations support undo and the length of the undo window.
-- Default `/recent` page size and pagination behavior.
-- Supported currencies and maximum report date range.
-- The yearly summary contract; the current API specification lists daily, weekly, monthly, and custom-period report endpoints but no dedicated yearly endpoint.
-
-These decisions must be defined before production implementation. The command set does not require an additional website navigation page for each bot feature.
+Regression tests reproduce Other → clarification → yes with a deliberately unfiltered model response and verify only four Other records totaling THB 919 are returned, excluding Food, Transport, and another user's records. They also cover filtered totals, navigation, pagination, explicit clearing, invalid/foreign category IDs, and live-provider Thai category/confirmation routing using an isolated account.

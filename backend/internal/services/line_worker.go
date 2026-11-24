@@ -71,6 +71,10 @@ func (s *LineService) ProcessJob(ctx context.Context, job models.LineJob) error 
 	}
 	account, err := s.Repo.Resolve(ctx, subject)
 	if errors.Is(err, models.ErrLineNotLinked) {
+		if event.Type == "message" && event.Message.Type == "text" && strings.TrimSpace(event.Message.Text) == "/help" {
+			_, helpErr := s.processCommand(ctx, job, models.PlatformAccount{}, models.UserSettings{Language: "en"}, "/help")
+			return helpErr
+		}
 		return s.send(ctx, job, "", "Connect LINE Login in MyExpense → Profile, then send your expense again. If you disconnected the bot, remove and add it again. / เชื่อมต่อ LINE Login ใน MyExpense → โปรไฟล์ แล้วส่งค่าใช้จ่ายอีกครั้ง หากเคยตัดการเชื่อมต่อบอต ให้เพิ่มเพื่อนบอตใหม่", []any{lineURI("MyExpense", s.FrontendURL+"/profile")})
 	}
 	if err != nil {
@@ -160,17 +164,33 @@ func (s *LineService) ProcessJob(ctx context.Context, job models.LineJob) error 
 	}
 	text := strings.TrimSpace(event.Message.Text)
 	if event.Type == "message" && event.Message.Type == "text" && s.Income != nil {
-		if income, ok := incomeCommand(text); ok {
+		if income, ok := incomeCommand(text); ok && (!s.ConversationEnabled || strings.HasPrefix(text, "/")) {
 			return s.processIncome(ctx, job, account, income, lang, settings.Timezone)
 		}
 	}
-	if event.Type == "follow" || event.Message.Type != "text" || text == "/help" || text == "/settings" {
-		return s.send(ctx, job, account.ID, lineText("Send up to 10 expenses as text. Complete expenses save immediately. Use Cancel to undo or Edit to change them on the web. Missing details must be completed first. Your saved currency and timezone are used.", "ส่งข้อความค่าใช้จ่ายได้สูงสุด 10 รายการ ข้อมูลครบจะบันทึกทันที กดยกเลิกเพื่อลบหรือแก้ไขบนเว็บ หากข้อมูลไม่ครบต้องระบุให้ครบก่อน ระบบใช้สกุลเงินและเขตเวลาที่ตั้งไว้", lang)+"\n"+lineText("Income: /income salary 30000 THB", "รายรับ: /income เงินเดือน 30000 THB", lang), []any{lineURI(lineText("Profile", "โปรไฟล์", lang), s.FrontendURL+"/profile")})
+	if event.Type == "message" && event.Message.Type == "text" {
+		if handled, commandErr := s.processCommand(ctx, job, account, settings, text); handled {
+			if commandErr == nil && s.ConversationEnabled {
+				s.rememberCommand(ctx, job, account, settings, text)
+			}
+			return commandErr
+		}
 	}
+	if event.Type == "follow" || event.Message.Type != "text" {
+		return s.send(ctx, job, account.ID, lineText("Send up to 10 expenses as text. Complete expenses save immediately. Use Cancel to undo or Edit to change them on the web. Missing details must be completed first. Your saved currency and timezone are used.", "ส่งข้อความค่าใช้จ่ายได้สูงสุด 10 รายการ ข้อมูลครบจะบันทึกทันที กดยกเลิกเพื่อลบหรือแก้ไขบนเว็บ หากข้อมูลไม่ครบต้องระบุให้ครบก่อน ระบบใช้สกุลเงินและเขตเวลาที่ตั้งไว้", lang)+"\n"+lineText("Income: /income salary 30000 THB", "รายรับ: /income เงินเดือน 30000 THB", lang)+"\n"+botText(lang, "You can also chat naturally or ask about your spending. Use /help for exact commands.", "คุยตามปกติหรือถามเรื่องค่าใช้จ่ายได้เลย ใช้ /help เพื่อดูคำสั่ง", "ສາມາດລົມຕາມປົກກະຕິ ຫຼືຖາມເລື່ອງຄ່າໃຊ້ຈ່າຍໄດ້. ໃຊ້ /help ເພື່ອເບິ່ງຄຳສັ່ງ."), []any{lineURI(lineText("Profile", "โปรไฟล์", lang), s.FrontendURL+"/profile")})
+	}
+	explicitEntry := strings.HasPrefix(text, "/")
 	if strings.HasPrefix(text, "/diary ") {
 		text = strings.TrimSpace(strings.TrimPrefix(text, "/diary "))
+	} else if strings.HasPrefix(text, "/add ") {
+		text = strings.TrimSpace(strings.TrimPrefix(text, "/add "))
 	} else if strings.HasPrefix(text, "/") {
 		return s.send(ctx, job, account.ID, lineText("Use /help, /settings, /diary expense, or send an expense directly. Other commands are not available yet.", "ใช้ /help, /settings, /diary ตามด้วยค่าใช้จ่าย หรือส่งค่าใช้จ่ายโดยตรง คำสั่งอื่นยังไม่เปิดใช้งาน", lang), nil)
+	}
+	if !explicitEntry && job.DraftID == "" && s.ConversationEnabled {
+		if handled, conversationErr := s.converse(ctx, job, account, settings, text); handled {
+			return conversationErr
+		}
 	}
 	var draft models.AIDraft
 	if job.DraftID != "" {

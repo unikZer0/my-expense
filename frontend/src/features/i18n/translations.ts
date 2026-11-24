@@ -1,6 +1,8 @@
 import { lao } from './lao';
 export { lao } from './lao';
 export const thai: Record<string, string> = {
+  'Expenses in this report': 'รายละเอียดค่าใช้จ่ายในรายงานนี้',
+  'See what you spent on in the selected period and category.': 'ดูว่าแต่ละรายการจ่ายอะไรไปบ้าง ตามช่วงเวลาและหมวดหมู่ที่เลือก',
   'Income': 'รายรับ', 'Add income': 'เพิ่มรายรับ', 'Edit income': 'แก้ไขรายรับ', 'Save income': 'บันทึกรายรับ', 'Delete income?': 'ลบรายรับนี้หรือไม่?',
   'Income source': 'แหล่งที่มาของรายรับ', 'Income date': 'วันที่รับเงิน', 'Income records': 'รายการรายรับ',
   'Income received': 'รายรับทั้งหมด', 'Net change': 'เงินเข้า − เงินออก',

@@ -16,6 +16,7 @@ type LineRepository struct{ Pool *pgxpool.Pool }
 
 func (r *LineRepository) Maintain(ctx context.Context) error {
 	queries := []string{
+		"DELETE FROM line_conversations WHERE account_id IN (SELECT account_id FROM line_conversations WHERE expires_at<clock_timestamp() LIMIT 100)",
 		`UPDATE webhook_events SET status='failed',payload='{}',error_code='QUEUE_EXPIRED',locked_until=NULL WHERE id IN (SELECT id FROM webhook_events WHERE platform='line' AND ((status='processing' AND locked_until<clock_timestamp() AND attempts>=3) OR (status IN ('pending','processing') AND created_at<clock_timestamp()-interval '1 hour')) LIMIT 100)`,
 		`UPDATE line_outbox SET status='failed',messages='[]',error_code='DELIVERY_EXPIRED',locked_until=NULL WHERE id IN (SELECT id FROM line_outbox WHERE (status='processing' AND locked_until<clock_timestamp() AND attempts>=5) OR (status IN ('pending','processing') AND created_at<clock_timestamp()-interval '23 hours') LIMIT 100)`,
 		`DELETE FROM webhook_events WHERE id IN (SELECT id FROM webhook_events WHERE platform='line' AND status IN ('completed','failed') AND created_at<clock_timestamp()-interval '30 days' LIMIT 100)`,

@@ -1,3 +1,4 @@
+import { ReportExpensesTable } from '../components/ReportExpensesTable';
 import { PageHeading } from '../components/PageHeading';
 import { useI18n } from '../features/i18n/I18nProvider';
 import { currencies } from '../features/settings/useSettingsModel';
@@ -25,6 +26,7 @@ export function SavedReportsPage({model:m}: SavedReportsPageProps) {
       {report.count === 0 && <p className="info-strip">{tr('No saved expenses match this range, currency, and category.')}</p>}
       <div className="two-column"><section className="dashboard-card form-card"><h2>{tr('By category')}</h2><div className="report-breakdown">{report.categories.map(category => <div key={category.category_id}><div><span>{category.available ? categoryLabel(category.name) : tr('Unavailable category')}</span><strong>{formatExpenseAmount(category.total,report.currency,language)}</strong></div><progress max={100} value={Number(category.percentage)} aria-label={tr('{0} spending',{0: category.available ? categoryLabel(category.name) : tr('Unavailable category')})}/><small>{category.percentage}% · {category.count} {tr('Expenses')}</small></div>)}</div>{!report.categories.length && <p className="section-copy">{tr('No expenses in this period.')}</p>}</section>
       <section className="dashboard-card expenses-card"><div className="card-heading"><h2>{tr(periodNames[report.period])}{tr(' breakdown')}</h2></div><div className="table-scroll" tabIndex={0} role="region" aria-label={tr('Report breakdown')}><table><thead><tr><th scope="col">{tr('Period')}</th><th scope="col">{tr('Expenses')}</th><th scope="col" className="amount-cell">{tr('Total')}</th></tr></thead><tbody>{report.rows.map(row => <tr key={row.start_date}><td>{formatReportPeriod(row,report.period,locale)}{row.partial && <span className="subtle-badge report-partial">{tr('Partial period')}</span>}</td><td>{row.count}</td><td className="amount-cell">{formatExpenseAmount(row.total,report.currency,language)}</td></tr>)}</tbody></table></div></section></div>
+      <ReportExpensesTable key={`${m.auth.user?.id}:${report.start_date}:${report.end_date}:${report.currency}:${report.category_id ?? ''}:${report.timezone}`} model={m} report={report}/>
       <p className="page-footnote">{tr('First and last weeks or months may contain only the selected dates. Category filters match the exact category.')}</p>
     </>}
   </div>;

@@ -58,7 +58,7 @@ func integrationRepository(t *testing.T) *AuthRepository {
 		}
 		admin.Close()
 	})
-	for _, name := range []string{"000001_initial.up.sql", "000002_session_families.up.sql", "000003_user_deletion_requests.up.sql", "000004_ai_expense_drafts.up.sql", "000005_line_messaging.up.sql", "000006_line_auto_link.up.sql", "000007_line_saved_batches.up.sql", "000008_plans.up.sql", "000009_overall_budgets_income.up.sql"} {
+	for _, name := range []string{"000001_initial.up.sql", "000002_session_families.up.sql", "000003_user_deletion_requests.up.sql", "000004_ai_expense_drafts.up.sql", "000005_line_messaging.up.sql", "000006_line_auto_link.up.sql", "000007_line_saved_batches.up.sql", "000008_plans.up.sql", "000009_overall_budgets_income.up.sql", "000010_line_conversations.up.sql"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
 			t.Fatal(err)

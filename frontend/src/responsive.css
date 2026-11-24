@@ -239,3 +239,7 @@
 .spending-donut-details i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; }
 @media (max-width: 760px) { .spending-donut-widget { width: 224px; } }
 @media (prefers-reduced-motion: reduce) { .donut-slice { transition: none; } }
+
+.report-expenses-card { min-width: 0; }
+.report-expenses-card table { min-width: 580px; }
+.report-expenses-card td:first-child { white-space: normal; overflow-wrap: anywhere; }

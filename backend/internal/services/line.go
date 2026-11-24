@@ -36,6 +36,13 @@ type LineMessenger interface {
 	Push(context.Context, string, string, json.RawMessage) error
 }
 type LineService struct {
+	ConversationEnabled          bool
+	ConversationProvider         Provider
+	ConversationJSON             bool
+	Reports                      *ReportService
+	Plans                        *PlanService
+	Categories                   *CategoryService
+	Expenses                     *ExpenseService
 	Income                       *IncomeService
 	Repo                         LineRepository
 	Messenger                    LineMessenger

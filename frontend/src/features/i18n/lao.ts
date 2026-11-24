@@ -1,4 +1,6 @@
 export const lao: Record<string, string> = {
+  'Expenses in this report': 'ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍໃນລາຍງານນີ້',
+  'See what you spent on in the selected period and category.': 'ເບິ່ງວ່າແຕ່ລະລາຍການຈ່າຍຫຍັງ ຕາມຊ່ວງເວລາແລະໝວດໝູ່ທີ່ເລືອກ',
   "Income":"ລາຍຮັບ", "Add income":"ເພີ່ມລາຍຮັບ", "Edit income":"ແກ້ໄຂລາຍຮັບ", "Save income":"ບັນທຶກລາຍຮັບ", "Delete income?":"ລຶບລາຍຮັບນີ້ບໍ?",
   "Income source":"ແຫຼ່ງທີ່ມາຂອງລາຍຮັບ", "Income date":"ວັນທີຮັບເງິນ", "Income records":"ລາຍການລາຍຮັບ",
   "Income received":"ລາຍຮັບທັງໝົດ", "Net change":"ເງິນເຂົ້າ − ເງິນອອກ",
