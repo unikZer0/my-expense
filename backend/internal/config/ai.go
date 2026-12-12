@@ -10,7 +10,10 @@ import (
 	"unicode"
 )
 
-const DefaultAIBaseURL = "https://ws-gye7286dcn658fcf.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+const (
+	DefaultAIBaseURL     = "https://ws-gye7286dcn658fcf.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+	DefaultGeminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+)
 
 type AIConfig struct {
 	Provider       string
@@ -24,12 +27,21 @@ type AIConfig struct {
 
 func (c AIConfig) Configured() bool { return c.APIKey != "" && c.Model != "" }
 func (c AIConfig) Validate() error {
-	if c.Provider != "alibaba" {
-		return fmt.Errorf("AI_PROVIDER must be alibaba")
+	if c.Provider != "alibaba" && c.Provider != "gemini" {
+		return fmt.Errorf("AI_PROVIDER must be alibaba or gemini")
 	}
 	u, err := url.Parse(c.BaseURL)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Port() != "" || u.Path != "/compatible-mode/v1" || !(strings.HasSuffix(u.Hostname(), ".maas.aliyuncs.com") || u.Hostname() == "dashscope-intl.aliyuncs.com" || u.Hostname() == "dashscope.aliyuncs.com") {
-		return fmt.Errorf("AI_BASE_URL must be an Alibaba HTTPS compatible-mode/v1 URL without credentials, query, fragment, or port")
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Port() != "" {
+		return fmt.Errorf("AI_BASE_URL must be a supported HTTPS URL without credentials, query, fragment, or port")
+	}
+	if c.Provider == "alibaba" && (u.Path != "/compatible-mode/v1" || !(strings.HasSuffix(u.Hostname(), ".maas.aliyuncs.com") || u.Hostname() == "dashscope-intl.aliyuncs.com" || u.Hostname() == "dashscope.aliyuncs.com")) {
+		return fmt.Errorf("AI_BASE_URL must be an Alibaba HTTPS compatible-mode/v1 URL")
+	}
+	if c.Provider == "gemini" && (u.Hostname() != "generativelanguage.googleapis.com" || u.Path != "/v1beta/openai") {
+		return fmt.Errorf("AI_BASE_URL must be https://generativelanguage.googleapis.com/v1beta/openai for Gemini")
+	}
+	if c.Provider == "gemini" && c.EnableThinking {
+		return fmt.Errorf("AI_ENABLE_THINKING is not supported by the Gemini compatibility provider")
 	}
 	if c.Timeout < time.Second || c.Timeout > 120*time.Second {
 		return fmt.Errorf("AI_TIMEOUT_SECONDS must be between 1 and 120")
@@ -46,7 +58,12 @@ func (c AIConfig) Validate() error {
 	return nil
 }
 func loadAI() (AIConfig, error) {
-	c := AIConfig{Provider: strings.TrimSpace(value("AI_PROVIDER", "alibaba")), BaseURL: strings.TrimRight(strings.TrimSpace(value("AI_BASE_URL", DefaultAIBaseURL)), "/"), APIKey: strings.TrimSpace(os.Getenv("AI_API_KEY")), Model: strings.TrimSpace(os.Getenv("AI_MODEL"))}
+	provider := strings.ToLower(strings.TrimSpace(value("AI_PROVIDER", "alibaba")))
+	defaultBaseURL := DefaultAIBaseURL
+	if provider == "gemini" {
+		defaultBaseURL = DefaultGeminiBaseURL
+	}
+	c := AIConfig{Provider: provider, BaseURL: strings.TrimRight(strings.TrimSpace(value("AI_BASE_URL", defaultBaseURL)), "/"), APIKey: strings.TrimSpace(os.Getenv("AI_API_KEY")), Model: strings.TrimSpace(os.Getenv("AI_MODEL"))}
 	seconds, err := strconv.Atoi(value("AI_TIMEOUT_SECONDS", "30"))
 	if err != nil || seconds < 1 || seconds > 120 {
 		return c, fmt.Errorf("AI_TIMEOUT_SECONDS must be an integer between 1 and 120")

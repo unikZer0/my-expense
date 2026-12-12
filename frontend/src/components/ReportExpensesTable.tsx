@@ -14,12 +14,13 @@ export function ReportExpensesTable({model:m,report}: ReportExpensesTableProps) 
     {!rows.loading && rows.error && <div className="form-card"><p role="alert">{tr(rows.error)}</p><button type="button" className="secondary-button" onClick={rows.reload}>{tr('Try again')}</button></div>}
     {!rows.loading && !rows.error && rows.list && <>
       <div className="table-scroll" tabIndex={0} role="region" aria-label={tr('Expenses in this report')}><table><thead><tr>
-        <th scope="col">{tr('Description')}</th><th scope="col">{tr('Category')}</th><th scope="col">{tr('Date')}</th><th scope="col" className="amount-cell">{tr('Amount')}</th>
+        <th scope="col">{tr('Description')}</th><th scope="col">{tr('Category')}</th><th scope="col">{tr('Date')}</th><th scope="col" className="amount-cell">{tr(report.conversion?.enabled ? 'Original amount' : 'Amount')}</th>{report.conversion?.enabled && <th scope="col" className="amount-cell">{tr('Converted amount')} · {report.currency}</th>}
       </tr></thead><tbody>{rows.list.items.map(expense => <tr key={expense.id}>
         <td><a className="detail-link" href={`/expenses/${expense.id}`}>{expense.description}</a></td>
         <td>{categoryLabel(m.categoryRecords.find(category => category.id===expense.category_id)?.name)}</td>
         <td><time dateTime={expense.expense_date}>{m.preferences.formatTimestamp(expense.expense_date)}</time></td>
         <td className="amount-cell">{formatExpenseAmount(expense.amount,expense.currency,language)} <small>{expense.currency}</small></td>
+        {report.conversion?.enabled && <td className="amount-cell">{report.conversion.amounts[expense.id] !== undefined ? formatExpenseAmount(report.conversion.amounts[expense.id],report.currency,language) : tr('Refresh report')}</td>}
       </tr>)}</tbody></table></div>
       {!rows.list.items.length && <p className="info-strip">{tr('No saved expenses match this range, currency, and category.')}</p>}
       <div className="table-footer"><span>{rows.list.total} {tr('Expenses')} · {tr('Page ')}{rows.page}{tr(' of ')}{rows.pageCount} · {report.timezone}</span><div className="pagination">

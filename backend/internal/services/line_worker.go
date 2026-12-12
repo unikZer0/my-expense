@@ -31,15 +31,10 @@ func shortLineText(text string, n int) string {
 	return text
 }
 func lineMessage(text string, buttons []any) json.RawMessage {
-	message := map[string]any{"type": "text", "text": shortLineText(text, 2200)}
-	if len(buttons) > 0 {
-		items := []any{}
-		for _, button := range buttons {
-			items = append(items, map[string]any{"type": "action", "action": button})
-		}
-		message["quickReply"] = map[string]any{"items": items}
+	if len(buttons) > 0 || strings.Contains(text, "\n") {
+		return lineCardMessage(text, buttons)
 	}
-	raw, _ := json.Marshal([]any{message})
+	raw, _ := json.Marshal([]any{map[string]any{"type": "text", "text": shortLineText(text, 2200)}})
 	return raw
 }
 func lineURI(label, uri string) any { return map[string]any{"type": "uri", "label": label, "uri": uri} }
@@ -177,7 +172,7 @@ func (s *LineService) ProcessJob(ctx context.Context, job models.LineJob) error 
 		}
 	}
 	if event.Type == "follow" || event.Message.Type != "text" {
-		return s.send(ctx, job, account.ID, lineText("Send up to 10 expenses as text. Complete expenses save immediately. Use Cancel to undo or Edit to change them on the web. Missing details must be completed first. Your saved currency and timezone are used.", "ส่งข้อความค่าใช้จ่ายได้สูงสุด 10 รายการ ข้อมูลครบจะบันทึกทันที กดยกเลิกเพื่อลบหรือแก้ไขบนเว็บ หากข้อมูลไม่ครบต้องระบุให้ครบก่อน ระบบใช้สกุลเงินและเขตเวลาที่ตั้งไว้", lang)+"\n"+lineText("Income: /income salary 30000 THB", "รายรับ: /income เงินเดือน 30000 THB", lang)+"\n"+botText(lang, "You can also chat naturally or ask about your spending. Use /help for exact commands.", "คุยตามปกติหรือถามเรื่องค่าใช้จ่ายได้เลย ใช้ /help เพื่อดูคำสั่ง", "ສາມາດລົມຕາມປົກກະຕິ ຫຼືຖາມເລື່ອງຄ່າໃຊ້ຈ່າຍໄດ້. ໃຊ້ /help ເພື່ອເບິ່ງຄຳສັ່ງ."), []any{lineURI(lineText("Profile", "โปรไฟล์", lang), s.FrontendURL+"/profile")})
+		return s.send(ctx, job, account.ID, lineText("Send up to 50 expenses as text. Complete expenses save immediately. Use Cancel to undo or Edit to change them on the web. Missing details must be completed first. Your saved currency and timezone are used.", "ส่งข้อความค่าใช้จ่ายได้สูงสุด 50 รายการ ข้อมูลครบจะบันทึกทันที กดยกเลิกเพื่อลบหรือแก้ไขบนเว็บ หากข้อมูลไม่ครบต้องระบุให้ครบก่อน ระบบใช้สกุลเงินและเขตเวลาที่ตั้งไว้", lang)+"\n"+lineText("Income: /income salary 30000 THB", "รายรับ: /income เงินเดือน 30000 THB", lang)+"\n"+botText(lang, "You can also chat naturally or ask about your spending. Use /help for exact commands.", "คุยตามปกติหรือถามเรื่องค่าใช้จ่ายได้เลย ใช้ /help เพื่อดูคำสั่ง", "ສາມາດລົມຕາມປົກກະຕິ ຫຼືຖາມເລື່ອງຄ່າໃຊ້ຈ່າຍໄດ້. ໃຊ້ /help ເພື່ອເບິ່ງຄຳສັ່ງ."), []any{lineURI(lineText("Profile", "โปรไฟล์", lang), s.FrontendURL+"/profile")})
 	}
 	explicitEntry := strings.HasPrefix(text, "/")
 	if strings.HasPrefix(text, "/diary ") {
@@ -187,7 +182,7 @@ func (s *LineService) ProcessJob(ctx context.Context, job models.LineJob) error 
 	} else if strings.HasPrefix(text, "/") {
 		return s.send(ctx, job, account.ID, lineText("Use /help, /settings, /diary expense, or send an expense directly. Other commands are not available yet.", "ใช้ /help, /settings, /diary ตามด้วยค่าใช้จ่าย หรือส่งค่าใช้จ่ายโดยตรง คำสั่งอื่นยังไม่เปิดใช้งาน", lang), nil)
 	}
-	if !explicitEntry && job.DraftID == "" && s.ConversationEnabled {
+	if !explicitEntry && !isDatedExpenseDiary(text) && job.DraftID == "" && s.ConversationEnabled {
 		if handled, conversationErr := s.converse(ctx, job, account, settings, text); handled {
 			return conversationErr
 		}
@@ -222,7 +217,22 @@ func (s *LineService) ProcessJob(ctx context.Context, job models.LineJob) error 
 		if errors.Is(err, ErrAIUnavailable) && job.Attempts < 3 {
 			return err
 		}
-		return s.send(ctx, job, account.ID, lineText("I couldn't prepare this draft. Send clear descriptions and amounts (up to 10 expenses, 4000 characters), or add them on the web. Please try again if AI is unavailable.", "ไม่สามารถเตรียมฉบับร่างได้ กรุณาระบุรายละเอียดและจำนวนเงินให้ชัดเจน (ไม่เกิน 10 รายการและ 4000 ตัวอักษร) หรือเพิ่มบนเว็บ หาก AI ไม่พร้อมใช้งานกรุณาลองใหม่", lang), nil)
+		if errors.Is(err, ErrAIInvalidResponse) {
+			return s.send(ctx, job, account.ID, lineText("The parser returned incomplete or invalid data. Nothing was saved. Send dated, amount-first lines or use /diary.", "ตัวอ่านรายการส่งข้อมูลกลับไม่ครบหรือรูปแบบไม่ถูกต้อง ยังไม่มีการบันทึก ลองส่งวันที่และแต่ละรายการขึ้นต้นด้วยยอดเงิน หรือใช้ /diary", lang), nil)
+		}
+		var parseValidation *models.ValidationError
+		if errors.As(err, &parseValidation) && len(parseValidation.Fields) > 0 {
+			code := parseValidation.Fields[0].Code
+			switch code {
+			case "INVALID_DATE":
+				return s.send(ctx, job, account.ID, lineText("A diary date is invalid. Use DD/MM/YYYY headings. Nothing was saved.", "วันที่ในข้อความไม่ถูกต้อง ใช้หัวข้อวันที่แบบ DD/MM/YYYY ยังไม่มีการบันทึก", lang), nil)
+			case "INVALID_DIARY", "REQUIRED_DESCRIPTION":
+				return s.send(ctx, job, account.ID, lineText("Put a DD/MM/YYYY heading first, then one amount and description per line. Nothing was saved.", "ใส่วันที่ DD/MM/YYYY ก่อนรายการ แล้วขึ้นต้นแต่ละบรรทัดด้วยยอดเงินตามด้วยรายละเอียด ยังไม่มีการบันทึก", lang), nil)
+			case "AMBIGUOUS_CURRENCY":
+				return s.send(ctx, job, account.ID, lineText("A line contains conflicting currencies. Use one currency per expense. Nothing was saved.", "มีรายการที่ระบุสกุลเงินขัดกัน กรุณาใช้สกุลเงินเดียวต่อรายการ ยังไม่มีการบันทึก", lang), nil)
+			}
+		}
+		return s.send(ctx, job, account.ID, lineText("I couldn't prepare this draft. Send clear descriptions and amounts (up to 50 expenses, 4000 characters), or add them on the web. Please try again if AI is unavailable.", "ไม่สามารถเตรียมฉบับร่างได้ กรุณาระบุรายละเอียดและจำนวนเงินให้ชัดเจน (ไม่เกิน 50 รายการและ 4000 ตัวอักษร) หรือเพิ่มบนเว็บ หาก AI ไม่พร้อมใช้งานกรุณาลองใหม่", lang), nil)
 	}
 	return s.queueDraft(ctx, job, account, draft, lang)
 }

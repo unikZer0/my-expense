@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type ReportRepository interface {
@@ -14,6 +16,7 @@ type ReportRepository interface {
 type ReportService struct {
 	Repo     ReportRepository
 	Settings *SettingsService
+	Rates    ExchangeRateProvider
 }
 
 func (s *ReportService) Get(ctx context.Context, owner, period string, q map[string]string) (models.Report, error) {
@@ -24,7 +27,7 @@ func (s *ReportService) Get(ctx context.Context, owner, period string, q map[str
 		return models.Report{}, expenseValidation("period", "INVALID_REPORT", "Choose a daily, weekly, monthly, or summary report.")
 	}
 	for key := range q {
-		if !slices.Contains([]string{"start_date", "end_date", "currency", "category_id"}, key) {
+		if !slices.Contains([]string{"start_date", "end_date", "currency", "category_id", "search", "convert"}, key) {
 			return models.Report{}, expenseValidation(key, "UNKNOWN_FILTER", "Use only supported report filters.")
 		}
 	}
@@ -80,6 +83,16 @@ func (s *ReportService) Get(ctx context.Context, owner, period string, q map[str
 			return models.Report{}, expenseValidation("category_id", "INVALID_CATEGORY", "Choose an available category.")
 		}
 		f.CategoryID = &value
+	}
+	f.Search = strings.TrimSpace(q["search"])
+	if utf8.RuneCountInString(f.Search) > 200 || strings.ContainsFunc(f.Search, unicode.IsControl) {
+		return models.Report{}, expenseValidation("search", "INVALID_SEARCH", "Use a search of at most 200 characters without control characters.")
+	}
+	if q["convert"] != "" && q["convert"] != "true" && q["convert"] != "false" {
+		return models.Report{}, expenseValidation("convert", "INVALID_CONVERSION", "Choose true or false for currency conversion.")
+	}
+	if q["convert"] == "true" {
+		return s.convertedReport(ctx, owner, f)
 	}
 	return s.Repo.Query(ctx, owner, f)
 }

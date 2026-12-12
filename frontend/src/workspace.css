@@ -141,3 +141,6 @@ html:lang(lo) .i18n-root :is(h1,h2,h3) { line-height: 1.45; }
 .income-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 24px 0; }
 @media (max-width:700px) { .income-metrics { grid-template-columns: 1fr; } }
 
+
+.report-conversion-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.report-conversion-toggle input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; accent-color: #56704a; }

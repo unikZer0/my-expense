@@ -132,3 +132,5 @@ The provider adapter, connection checks, expense parsing, ten-minute review draf
 LINE bot commands support saved settings, EN/TH/LO preferences, expense/income entry, recent expenses, categories, calendar/custom summaries with navigation, monthly budgets, and undo review. See [LINE bot commands](docs/LINE_BOT_COMMANDS.md) for syntax and limits.
 
 LINE also supports natural English/Thai/Lao conversation, account-scoped thirty-minute follow-up context, validated intent routing to backend reports/preferences, immediate expense/income entry, and explicit review controls for edit/delete requests. Commands bypass conversational interpretation. See the natural conversation section in docs/LINE_BOT_COMMANDS.md.
+
+Production deployment for https://myexpense.since-kid.site uses compose.production.yaml, the ignored .env.production, and host Nginx TLS configuration. See [server deployment](docs/DEPLOYMENT.md) for setup, certificates, OAuth callbacks, and updates.

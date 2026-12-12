@@ -25,8 +25,9 @@ type AlibabaProvider struct {
 
 var _ services.Provider = (*AlibabaProvider)(nil)
 
+// NewCompatibleAIProvider creates an OpenAI-compatible provider for Alibaba or Gemini.
 // Transport injection permits offline HTTP tests; production uses the standard TLS transport.
-func NewAlibabaProvider(cfg config.AIConfig, transport http.RoundTripper) (*AlibabaProvider, error) {
+func NewCompatibleAIProvider(cfg config.AIConfig, transport http.RoundTripper) (*AlibabaProvider, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, services.ErrAIConfiguration
 	}
@@ -34,6 +35,11 @@ func NewAlibabaProvider(cfg config.AIConfig, transport http.RoundTripper) (*Alib
 		transport = http.DefaultTransport
 	}
 	return &AlibabaProvider{cfg: cfg, client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+// NewAlibabaProvider is retained for callers that still use the original name.
+func NewAlibabaProvider(cfg config.AIConfig, transport http.RoundTripper) (*AlibabaProvider, error) {
+	return NewCompatibleAIProvider(cfg, transport)
 }
 func aiContextError(ctx context.Context) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
@@ -71,7 +77,7 @@ func (p *AlibabaProvider) ChatCompletion(parent context.Context, input services.
 		Messages       []services.Message `json:"messages"`
 		Stream         bool               `json:"stream"`
 		MaxTokens      int                `json:"max_tokens"`
-		EnableThinking bool               `json:"enable_thinking"`
+		EnableThinking bool               `json:"enable_thinking,omitempty"`
 		ResponseFormat any                `json:"response_format,omitempty"`
 	}{Model: p.cfg.Model, Messages: input.Messages, MaxTokens: tokens, EnableThinking: p.cfg.EnableThinking}
 	if input.JSONOutput {

@@ -15,7 +15,8 @@ func (h *AuthHandler) aiCheck(c echo.Context) error {
 	if err := h.AI.Check(c.Request().Context()); err != nil {
 		return h.aiFailure(c, err)
 	}
-	return c.JSON(200, Response{Success: true, Message: "Alibaba Cloud Model Studio connection verified", Data: map[string]any{"provider": "alibaba", "connected": true}})
+	status := h.AI.Status()
+	return c.JSON(200, Response{Success: true, Message: "AI provider connection verified", Data: map[string]any{"provider": status.Provider, "connected": true}})
 }
 func (h *AuthHandler) aiFailure(c echo.Context, err error) error {
 	var validation *models.ValidationError

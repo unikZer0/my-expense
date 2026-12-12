@@ -197,7 +197,9 @@ paths:
         - $ref: '#/components/parameters/ReportStartDate'
         - $ref: '#/components/parameters/ReportEndDate'
         - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportConversion'
         - $ref: '#/components/parameters/ReportCategory'
+        - $ref: '#/components/parameters/ReportSearch'
       responses:
         '200': {$ref: '#/components/responses/SavedReport'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
@@ -212,7 +214,9 @@ paths:
         - $ref: '#/components/parameters/ReportStartDate'
         - $ref: '#/components/parameters/ReportEndDate'
         - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportConversion'
         - $ref: '#/components/parameters/ReportCategory'
+        - $ref: '#/components/parameters/ReportSearch'
       responses:
         '200': {$ref: '#/components/responses/SavedReport'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
@@ -227,7 +231,9 @@ paths:
         - $ref: '#/components/parameters/ReportStartDate'
         - $ref: '#/components/parameters/ReportEndDate'
         - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportConversion'
         - $ref: '#/components/parameters/ReportCategory'
+        - $ref: '#/components/parameters/ReportSearch'
       responses:
         '200': {$ref: '#/components/responses/SavedReport'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
@@ -242,7 +248,9 @@ paths:
         - $ref: '#/components/parameters/ReportStartDate'
         - $ref: '#/components/parameters/ReportEndDate'
         - $ref: '#/components/parameters/ReportCurrency'
+        - $ref: '#/components/parameters/ReportConversion'
         - $ref: '#/components/parameters/ReportCategory'
+        - $ref: '#/components/parameters/ReportSearch'
       responses:
         '200': {$ref: '#/components/responses/SavedReport'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
@@ -305,7 +313,7 @@ paths:
                 expenses:
                   type: array
                   minItems: 1
-                  maxItems: 10
+                  maxItems: 50
                   items:
                     allOf:
                       - $ref: '#/components/schemas/ExpensePatch'
@@ -922,10 +930,20 @@ components:
       in: query
       description: Inclusive YYYY-MM-DD in the saved timezone; defaults to today
       schema: {type: string, format: date}
+    ReportSearch:
+      name: search
+      in: query
+      description: Case-insensitive literal substring in expense description or notes. The reserved topic @gaming matches explicit game top-up/item terms; @seven-rice groups known 7-Eleven rice spelling variants. Uses the same filter for totals, category breakdown and period buckets.
+      schema: {type: string, maxLength: 200}
+    ReportConversion:
+      name: convert
+      in: query
+      description: Convert every matching original currency to the selected currency using cached daily rates for each expense local date. Default false for API callers; the report UI enables it by default. Up to 10000 expenses and 366 distinct foreign-currency dates. Missing historical rates return 503 without partial totals.
+      schema: {type: boolean, default: false}
     ReportCurrency:
       name: currency
       in: query
-      description: One original currency, defaulting to the saved preference; no currency conversion or mixed totals
+      description: Original currency when convert=false; display currency when convert=true. Defaults to saved preference.
       schema: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
     ReportCategory:
       name: category_id
@@ -1003,9 +1021,25 @@ components:
         timezone: {type: string, example: Asia/Bangkok}
         currency: {type: string, enum: [THB, LAK, USD, EUR, JPY, SGD]}
         category_id: {type: string, format: uuid, nullable: true}
-        total: {type: string, description: Exact sum of original amounts with four decimal places}
+        conversion:
+          type: object
+          description: Present only for converted reports; original expense records remain unchanged.
+          properties:
+            enabled: {type: boolean}
+            amounts: {type: object, additionalProperties: {type: string}, description: Converted amount by expense UUID}
+            rates:
+              type: array
+              items:
+                type: object
+                properties:
+                  date: {type: string, format: date}
+                  from: {type: string}
+                  to: {type: string}
+                  rate: {type: string, description: Display rate rounded to 12 decimal places; calculations use full decimal source precision}
+                  source: {type: string}
+        total: {type: string, description: Exact sum in the selected currency with four decimal places; converted entries are individually rounded to four places before summing}
         count: {type: integer, format: int64, minimum: 0}
-        average: {type: string, description: Original-amount average rounded to four decimal places}
+        average: {type: string, description: Average in the selected currency rounded to four decimal places}
         rows:
           type: array
           items:
@@ -1042,7 +1076,7 @@ components:
         expenses:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 50
           items:
             type: object
             required: [description, amount, currency, suggested_category, category_id, expense_date, notes, unresolved_fields]
@@ -1120,7 +1154,7 @@ components:
         updated_at: {type: string, format: date-time}
   responses:
     SavedReport:
-      description: Standard success envelope containing an original-currency saved-expense report
+      description: Standard success envelope containing original-currency or historically converted saved-expense totals
       content:
         application/json:
           schema:

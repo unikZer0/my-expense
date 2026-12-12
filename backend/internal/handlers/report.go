@@ -21,6 +21,9 @@ func (h *AuthHandler) report(c echo.Context, period string) error {
 	}
 	report, err := h.Reports.Get(c.Request().Context(), c.Get("auth").(models.AccessSession).UserID, period, q)
 	if err != nil {
+		if errors.Is(err, models.ErrExchangeUnavailable) {
+			return c.JSON(503, Response{Success: false, Message: "Historical exchange rates are unavailable for some expense dates. Turn off conversion to view original amounts."})
+		}
 		var validation *models.ValidationError
 		if errors.As(err, &validation) || errors.Is(err, models.ErrUnauthorized) {
 			return h.userFailure(c, err)

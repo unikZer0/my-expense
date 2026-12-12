@@ -31,12 +31,13 @@ func (r *ReportRepository) Query(ctx context.Context, owner string, f models.Rep
 	if !active {
 		return report, models.ErrUnauthorized
 	}
-	args := []any{owner, f.StartDate, f.EndDate, f.Currency, f.CategoryID, f.Timezone}
-	err = tx.QueryRow(ctx, `SELECT round(COALESCE(sum(e.amount),0),4)::text,count(*),round(COALESCE(avg(e.amount),0),4)::text FROM expenses e`+reportWhere, args...).Scan(&report.Total, &report.Count, &report.Average)
+	args := []any{owner, f.StartDate, f.EndDate, f.Currency, f.CategoryID, f.Timezone, models.ExpenseSearchTerms(f.Search)}
+	where := reportWhere + ` AND (cardinality($7::text[])=0 OR EXISTS(SELECT 1 FROM unnest($7::text[]) AS needle(term) WHERE ((left(needle.term,7)='@label:' AND md5(lower(e.description))=substring(needle.term from 8)) OR (left(needle.term,7)<>'@label:' AND strpos(lower(e.description||' '||e.notes),needle.term)>0))))`
+	err = tx.QueryRow(ctx, `SELECT round(COALESCE(sum(e.amount),0),4)::text,count(*),round(COALESCE(avg(e.amount),0),4)::text FROM expenses e`+where, args...).Scan(&report.Total, &report.Count, &report.Average)
 	if err != nil {
 		return report, err
 	}
-	categories, err := tx.Query(ctx, `SELECT e.category_id::text,COALESCE(c.name,''),(c.id IS NOT NULL),round(sum(e.amount),4)::text,count(*),round(sum(e.amount)*100/sum(sum(e.amount)) OVER(),2)::text FROM expenses e LEFT JOIN categories c ON c.id=e.category_id AND (c.user_id=$1 OR c.user_id IS NULL)`+reportWhere+` GROUP BY e.category_id,c.id,c.name ORDER BY sum(e.amount) DESC,e.category_id`, args...)
+	categories, err := tx.Query(ctx, `SELECT e.category_id::text,COALESCE(c.name,''),(c.id IS NOT NULL),round(sum(e.amount),4)::text,count(*),round(sum(e.amount)*100/sum(sum(e.amount)) OVER(),2)::text FROM expenses e LEFT JOIN categories c ON c.id=e.category_id AND (c.user_id=$1 OR c.user_id IS NULL)`+where+` GROUP BY e.category_id,c.id,c.name ORDER BY sum(e.amount) DESC,e.category_id`, args...)
 	if err != nil {
 		return report, err
 	}
@@ -65,12 +66,12 @@ func (r *ReportRepository) Query(ctx context.Context, owner string, f models.Rep
 	}
 	args = append(args, unit, f.StartDate, f.EndDate, step)
 	rows, err := tx.Query(ctx, `WITH grouped AS (
- SELECT date_trunc($7::text,e.expense_date AT TIME ZONE $6::text)::date AS bucket,sum(e.amount) AS total,count(*) AS count,avg(e.amount) AS average
- FROM expenses e`+reportWhere+` GROUP BY 1
+ SELECT date_trunc($8::text,e.expense_date AT TIME ZONE $6::text)::date AS bucket,sum(e.amount) AS total,count(*) AS count,avg(e.amount) AS average
+ FROM expenses e`+where+` GROUP BY 1
  ), buckets AS (
- SELECT generate_series(date_trunc($7::text,$8::timestamp),date_trunc($7::text,$9::timestamp),$10::interval)::date AS bucket
- ) SELECT b.bucket::text,(b.bucket+$10::interval-interval '1 day')::date::text,round(COALESCE(g.total,0),4)::text,COALESCE(g.count,0),round(COALESCE(g.average,0),4)::text,
- (b.bucket<$8::date OR (b.bucket+$10::interval-interval '1 day')::date>$9::date)
+ SELECT generate_series(date_trunc($8::text,$9::timestamp),date_trunc($8::text,$10::timestamp),$11::interval)::date AS bucket
+ ) SELECT b.bucket::text,(b.bucket+$11::interval-interval '1 day')::date::text,round(COALESCE(g.total,0),4)::text,COALESCE(g.count,0),round(COALESCE(g.average,0),4)::text,
+ (b.bucket<$9::date OR (b.bucket+$11::interval-interval '1 day')::date>$10::date)
  FROM buckets b LEFT JOIN grouped g USING(bucket) ORDER BY b.bucket`, args...)
 	if err != nil {
 		return report, err

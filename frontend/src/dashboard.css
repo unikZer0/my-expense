@@ -101,6 +101,9 @@
 .expenses-card th { text-align: left; font-size: 8px; font-weight: 500; color: #929d82; border-bottom: 1px solid #e9edde; background: #fafbf6; padding: 11px 15px; }
 .expenses-card td { padding: 14px 15px; border-bottom: 1px solid #edf0e5; font-size: 10px; color: #7c886c; }
 .expenses-card th:first-child, .expenses-card td:first-child { padding-left: 24px; }
+.expenses-card .select-cell { width: 42px; padding-left: 15px; padding-right: 5px; }
+.expenses-card input[type="checkbox"] { accent-color: #6d28d9; cursor: pointer; }
+.expenses-card .selected-row { background: #f7f3ff; }
 .expense-description { display: flex; align-items: center; gap: 10px; }
 .expense-description strong { font-size: 10px; font-weight: 500; color: #4b5b40; }
 .expense-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; }

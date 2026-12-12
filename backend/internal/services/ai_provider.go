@@ -29,7 +29,7 @@ type ChatResponse struct {
 	Content string
 }
 
-// Provider isolates application logic from the Alibaba-compatible HTTP client.
+// Provider isolates application logic from an OpenAI-compatible AI client.
 // Model responses must be validated before producing an expense draft.
 type Provider interface {
 	ChatCompletion(context.Context, ChatRequest) (*ChatResponse, error)

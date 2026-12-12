@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
 	"myexpense/backend/internal/models"
 	"myexpense/backend/internal/services"
+
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 )
 
 type AuthHandler struct {
@@ -104,6 +105,7 @@ func (h *AuthHandler) Register(e *echo.Echo) {
 		group.GET("/expenses/:id", h.getExpense, h.authenticated)
 		group.POST("/expenses", h.saveExpense, h.origin, h.authenticated, limited)
 		group.PATCH("/expenses/:id", h.saveExpense, h.origin, h.authenticated, limited)
+		group.DELETE("/expenses", h.deleteExpenses, h.origin, h.authenticated, limited)
 		group.DELETE("/expenses/:id", h.deleteExpense, h.origin, h.authenticated, limited)
 	}
 	if h.Categories != nil {

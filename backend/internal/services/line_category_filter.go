@@ -54,7 +54,7 @@ func lineCategoryAliases(c models.Category) []string {
 	case "Transport":
 		aliases = append(aliases, "เดินทาง", "ขนส่ง", "ການເດີນທາງ")
 	case "Shopping":
-		aliases = append(aliases, "ช้อปปิ้ง", "ของใช้", "ຊື້ເຄື່ອງ")
+		aliases = append(aliases, "ซื้อของ", "ชอปปิง", "ช้อปปิ้ง", "ช็อปปิ้ง", "ของใช้", "ຊື້ເຄື່ອງ", "ຊື້ຂອງ")
 	case "Bills":
 		aliases = append(aliases, "บิล", "บิลและบริการ", "ບິນ")
 	}
@@ -108,14 +108,17 @@ func requestedLineCategory(text string, state models.LineConversation, categorie
 		return "", true
 	}
 	match := func(input string) string {
+		best, length := "", 0
 		for _, c := range categories {
 			for _, alias := range lineCategoryAliases(c) {
-				if lineContainsAlias(input, alias) {
-					return c.ID
+				size := len([]rune(alias))
+				if size > length && lineContainsAlias(input, alias) {
+					best = c.ID
+					length = size
 				}
 			}
 		}
-		return ""
+		return best
 	}
 	if id := match(text); id != "" {
 		return id, false
@@ -157,4 +160,50 @@ func bindLineCategory(command, id string, clear bool) string {
 		id = existing
 	}
 	return strings.Join(append([]string{fields[0]}, args...), " ") + lineCategorySuffix(id)
+}
+
+func lineCategoryFollowUp(text string) bool {
+	if lineAffirmative(text) {
+		return true
+	}
+	normalized := strings.Join(strings.Fields(strings.ToLower(strings.Trim(text, " .!?"))), " ")
+	switch normalized {
+	case "more", "show more", "please show more", "details", "show details", "previous", "next", "previous month", "last month", "next month", "same period", "แล้วเดือนก่อนล่ะ", "แล้วเดือนนี้ล่ะ", "แล้วเดือนถัดไปล่ะ", "เมื่อวานล่ะ", "วันนี้ล่ะ", "ขอรายละเอียด", "รายละเอียด", "รายละเอียดทั้งหมด", "ดูต่อ", "ລາຍລະອຽດ", "ເດືອນກ່ອນ":
+		return true
+	}
+	return false
+}
+
+// A new explicit category outranks context. A validated model choice may resolve
+// a new paraphrase; genuine follow-ups retain the active category instead.
+func lineCommandCategory(text, command string, state models.LineConversation, categories []models.Category) (string, bool, bool) {
+	selected, clear := requestedLineCategory(text, state, categories)
+	explicit, _ := requestedLineCategory(text, models.LineConversation{}, categories)
+	if clear || explicit != "" {
+		return selected, clear, true
+	}
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return selected, clear, true
+	}
+	_, modelCategory, err := extractLineCategory(fields[1:])
+	if err != nil {
+		return "", false, false
+	}
+	if modelCategory != "" {
+		available := false
+		for _, c := range categories {
+			if c.ID == modelCategory {
+				available = true
+				break
+			}
+		}
+		if !available {
+			return "", false, false
+		}
+		if !lineCategoryFollowUp(text) {
+			selected = modelCategory
+		}
+	}
+	return selected, clear, true
 }

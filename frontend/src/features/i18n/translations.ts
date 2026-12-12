@@ -1,6 +1,19 @@
 import { lao } from './lao';
 export { lao } from './lao';
 export const thai: Record<string, string> = {
+  'Source': 'แหล่งข้อมูล',
+  'Original amount': 'ยอดต้นฉบับ', 'Converted amount': 'ยอดแปลง', 'Rate': 'อัตรา',
+  'Convert all currencies to the selected currency': 'แปลงทุกสกุลเงินเป็นสกุลเงินที่เลือก',
+  'View original amounts or convert saved expenses using historical daily rates.': 'ดูยอดต้นฉบับ หรือแปลงยอดด้วยอัตรารายวันตามวันที่จ่าย',
+  'Daily rates use each expense date in your saved timezone. Original amounts stay unchanged.': 'ใช้อัตราตามวันที่จ่ายในเขตเวลาที่ตั้งไว้ โดยเก็บยอดต้นฉบับไว้เหมือนเดิม',
+  'Converted using historical daily rates': 'ยอดแปลงตามอัตรารายวันย้อนหลัง',
+  'Exchange rates used': 'อัตราแลกเปลี่ยนที่ใช้',
+  'Indicative daily rates; bank fees and actual exchange rates may differ.': 'อัตราอ้างอิงรายวัน อาจต่างจากอัตราที่แลกจริงและยังไม่รวมค่าธรรมเนียมธนาคาร',
+  'Historical exchange rates are unavailable for some expense dates. Turn off conversion to view original amounts.': 'ไม่พบอัตราย้อนหลังสำหรับวันที่จ่ายบางรายการ ปิดการแปลงสกุลเงินเพื่อดูยอดต้นฉบับ',
+
+  'Whole year': 'ทั้งปี', 'Year': 'ปี',
+  'January–December, with a monthly breakdown.': 'มกราคม–ธันวาคม แสดงยอดแยกรายเดือน',
+  'Choose a year from 1900 to 2100.': 'เลือกปีระหว่าง 1900 ถึง 2100',
   'Expenses in this report': 'รายละเอียดค่าใช้จ่ายในรายงานนี้',
   'See what you spent on in the selected period and category.': 'ดูว่าแต่ละรายการจ่ายอะไรไปบ้าง ตามช่วงเวลาและหมวดหมู่ที่เลือก',
   'Income': 'รายรับ', 'Add income': 'เพิ่มรายรับ', 'Edit income': 'แก้ไขรายรับ', 'Save income': 'บันทึกรายรับ', 'Delete income?': 'ลบรายรับนี้หรือไม่?',
@@ -204,7 +217,7 @@ export const thai: Record<string, string> = {
   'No matching expenses': 'ไม่พบค่าใช้จ่ายที่ตรงกัน', 'Try a different search or add your first expense.': 'ลองค้นหาด้วยคำอื่น หรือเพิ่มค่าใช้จ่ายรายการแรก',
   'Page': 'หน้า', 'Previous': 'ก่อนหน้า', 'Next': 'ถัดไป',
   '← Back to expenses': '← กลับไปหน้าค่าใช้จ่าย', 'Expense not found': 'ไม่พบค่าใช้จ่าย', 'A closer look at one everyday moment.': 'ดูรายละเอียดค่าใช้จ่ายแต่ละรายการ',
-  'Expense date': 'วันที่ใช้จ่าย', 'Original currency': 'สกุลเงินเดิม', 'Source': 'แหล่งข้อมูล', 'Demo workspace': 'พื้นที่ตัวอย่าง',
+  'Expense date': 'วันที่ใช้จ่าย', 'Original currency': 'สกุลเงินเดิม', 'Demo workspace': 'พื้นที่ตัวอย่าง',
   'Notes': 'หมายเหตุ', 'No additional notes': 'ไม่มีหมายเหตุเพิ่มเติม', 'Edit expense': 'แก้ไขค่าใช้จ่าย', 'Delete expense': 'ลบค่าใช้จ่าย',
   'This expense is not in the current demo session.': 'ไม่พบรายการนี้ในเซสชันตัวอย่างปัจจุบัน',
   'A place for everything': 'จัดหมวดหมู่ให้เป็นระเบียบ', 'Give your spending a little structure with categories and subcategories.': 'จัดการค่าใช้จ่ายด้วยหมวดหมู่หลักและหมวดหมู่ย่อย',
@@ -306,6 +319,9 @@ export const thai: Record<string, string> = {
   'Type DELETE to confirm the account deletion request.': 'พิมพ์ DELETE เพื่อยืนยันคำขอลบบัญชี', 'Send a JSON object containing only the supported fields.': 'ส่งข้อมูลเฉพาะช่องที่ระบบรองรับ', 'Send exactly one JSON object.': 'กรุณาส่งข้อมูลเพียงหนึ่งชุด',
   'Provide at least one setting to update.': 'ระบุการตั้งค่าที่ต้องการแก้ไขอย่างน้อยหนึ่งรายการ', 'Choose a supported currency: THB, LAK, USD, EUR, JPY, or SGD.': 'เลือกสกุลเงินที่รองรับ: THB, LAK, USD, EUR, JPY หรือ SGD',
   'Use a valid IANA timezone, such as Asia/Bangkok, or UTC.': 'ใช้เขตเวลา IANA ที่ถูกต้อง เช่น Asia/Bangkok หรือ UTC', 'Choose English (en) or Thai (th).': 'เลือกภาษาอังกฤษ (en) หรือภาษาไทย (th)', 'Choose DD/MM/YYYY, MM/DD/YYYY, or YYYY-MM-DD.': 'เลือกรูปแบบ DD/MM/YYYY, MM/DD/YYYY หรือ YYYY-MM-DD',
+  'Delete selected': 'ลบรายการที่เลือก', 'Delete selected expenses?': 'ลบค่าใช้จ่ายที่เลือกหรือไม่',
+  'Permanently delete {0} selected expenses from your account?': 'ลบค่าใช้จ่ายที่เลือก {0} รายการออกจากบัญชีอย่างถาวรหรือไม่',
+  'This action cannot be undone.': 'การดำเนินการนี้ย้อนกลับไม่ได้', 'Select all expenses on this page': 'เลือกค่าใช้จ่ายทั้งหมดในหน้านี้',
   'Failed to fetch': 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองอีกครั้ง', 'Validation failed': 'ข้อมูลไม่ถูกต้อง',
 };
 

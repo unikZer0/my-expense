@@ -1,6 +1,8 @@
 package models
 
 type ReportFilter struct {
+	Convert    bool
+	Search     string
 	Period     string
 	StartDate  string
 	EndDate    string
@@ -25,15 +27,16 @@ type ReportCategory struct {
 	Percentage string `json:"percentage"`
 }
 type Report struct {
-	Period     string           `json:"period"`
-	StartDate  string           `json:"start_date"`
-	EndDate    string           `json:"end_date"`
-	Timezone   string           `json:"timezone"`
-	Currency   string           `json:"currency"`
-	CategoryID *string          `json:"category_id"`
-	Total      string           `json:"total"`
-	Count      int64            `json:"count"`
-	Average    string           `json:"average"`
-	Rows       []ReportRow      `json:"rows"`
-	Categories []ReportCategory `json:"categories"`
+	Conversion *ReportConversion `json:"conversion,omitempty"`
+	Period     string            `json:"period"`
+	StartDate  string            `json:"start_date"`
+	EndDate    string            `json:"end_date"`
+	Timezone   string            `json:"timezone"`
+	Currency   string            `json:"currency"`
+	CategoryID *string           `json:"category_id"`
+	Total      string            `json:"total"`
+	Count      int64             `json:"count"`
+	Average    string            `json:"average"`
+	Rows       []ReportRow       `json:"rows"`
+	Categories []ReportCategory  `json:"categories"`
 }

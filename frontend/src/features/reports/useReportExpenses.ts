@@ -16,6 +16,7 @@ export function useReportExpenses(userID: string | undefined, report: SavedRepor
     const controller = new AbortController();
     setLoading(true);setError('');setList(null);
     const query = new URLSearchParams({start_date:report.start_date,end_date:report.end_date,currency:report.currency,page:String(page),limit:'20',sort_by:'date',sort_order:'DESC'});
+    if (report.conversion?.enabled) query.delete('currency');
     if (report.category_id) query.set('category_id',report.category_id);
     authRequest<ReportExpenseList>(`/expenses?${query}`,{signal:controller.signal})
       .then(result => {if (!active) return; const lastPage = Math.max(1,Math.ceil(result.total/result.limit)); if (page>lastPage) setPage(lastPage); else setList(result);})

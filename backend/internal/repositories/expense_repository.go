@@ -75,6 +75,23 @@ func (r *ExpenseRepository) Delete(ctx context.Context, owner, id string) error 
 	}
 	return tx.Commit(ctx)
 }
+
+func (r *ExpenseRepository) DeleteMany(ctx context.Context, owner string, ids []string) (int64, error) {
+	tx, err := (&CategoryRepository{Pool: r.Pool}).begin(ctx, owner)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `DELETE FROM expenses WHERE user_id=$1 AND id=ANY($2::uuid[])`, owner, ids)
+	if err != nil {
+		return 0, err
+	}
+	deleted := tag.RowsAffected()
+	if deleted != int64(len(ids)) {
+		return 0, models.ErrExpenseNotFound
+	}
+	return deleted, tx.Commit(ctx)
+}
 func (r *ExpenseRepository) List(ctx context.Context, owner string, f models.ExpenseFilter) (models.ExpenseList, error) {
 	result := models.ExpenseList{Items: []models.Expense{}, Page: f.Page, Limit: f.Limit}
 	tx, err := r.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -114,7 +131,7 @@ func (r *ExpenseRepository) List(ctx context.Context, owner string, f models.Exp
 		add("e.amount <= $%d::numeric", *f.MaxAmount)
 	}
 	if f.Search != "" {
-		add("strpos(lower(e.description||' '||e.notes),lower($%d))>0", f.Search)
+		add("EXISTS(SELECT 1 FROM unnest($%d::text[]) AS needle(term) WHERE ((left(needle.term,7)='@label:' AND md5(lower(e.description))=substring(needle.term from 8)) OR (left(needle.term,7)<>'@label:' AND strpos(lower(e.description||' '||e.notes),needle.term)>0)))", models.ExpenseSearchTerms(f.Search))
 	}
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM expenses e`+where, args...).Scan(&result.Total); err != nil {
 		return result, err
@@ -146,4 +163,22 @@ func (r *ExpenseRepository) List(ctx context.Context, owner string, f models.Exp
 		return result, err
 	}
 	return result, tx.Commit(ctx)
+}
+
+// SearchVocabulary stays inside the backend and is used only for local suggestions.
+func (r *ExpenseRepository) SearchVocabulary(ctx context.Context, owner string) ([]string, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT description FROM expenses WHERE user_id=$1 AND EXISTS(SELECT 1 FROM users WHERE id=$1 AND status='active') AND char_length(description) BETWEEN 2 AND 80 GROUP BY description ORDER BY max(expense_date) DESC,description LIMIT 256`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }

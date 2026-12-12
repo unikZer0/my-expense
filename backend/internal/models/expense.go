@@ -30,6 +30,14 @@ type ExpensePatch struct {
 	ExpenseDate *string `json:"expense_date"`
 	Notes       *string `json:"notes"`
 }
+
+type ExpenseBulkDeleteRequest struct {
+	IDs []string `json:"ids"`
+}
+
+type ExpenseBulkDeleteResult struct {
+	Deleted int64 `json:"deleted"`
+}
 type ExpenseFilter struct {
 	Page       int
 	Limit      int

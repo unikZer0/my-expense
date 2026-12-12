@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"myexpense/backend/internal/models"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +30,7 @@ type linePeriod struct {
 
 func parseLinePeriod(command string, args []string, now time.Time) (linePeriod, error) {
 	bad := func() (linePeriod, error) {
-		return linePeriod{}, fmt.Errorf("use /today, /day YYYY-MM-DD, /week [-1|YYYY-MM-DD], /month [-1|YYYY-MM], /year [-1|YYYY], /summary YYYY-MM-DD YYYY-MM-DD")
+		return linePeriod{}, fmt.Errorf("use /today, /day YYYY-MM-DD, /week [-1|YYYY-MM-DD], /month [-1|YYYY-MM], /year [-1|YYYY], /summary YYYY-MM-DD YYYY-MM-DD, /average YYYY-MM-DD YYYY-MM-DD")
 	}
 	loc := now.Location()
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
@@ -40,7 +41,7 @@ func parseLinePeriod(command string, args []string, now time.Time) (linePeriod, 
 		}
 		return t, e
 	}
-	if command == "/summary" {
+	if command == "/summary" || command == "/average" {
 		if len(args) != 2 {
 			return bad()
 		}
@@ -52,7 +53,11 @@ func parseLinePeriod(command string, args []string, now time.Time) (linePeriod, 
 		if e != nil || b.Before(a) || b.After(a.AddDate(0, 0, 3659)) {
 			return bad()
 		}
-		return linePeriod{a, b, "range"}, nil
+		kind := "range"
+		if command == "/average" {
+			kind = "average"
+		}
+		return linePeriod{a, b, kind}, nil
 	}
 	if len(args) > 1 {
 		return bad()
@@ -133,7 +138,11 @@ func (p linePeriod) move(n int) string {
 		for d := a; !d.After(b); d = d.AddDate(0, 0, 1) {
 			days++
 		}
-		return "/summary " + a.AddDate(0, 0, n*days).Format("2006-01-02") + " " + b.AddDate(0, 0, n*days).Format("2006-01-02")
+		command := "/summary"
+		if p.kind == "average" {
+			command = "/average"
+		}
+		return command + " " + a.AddDate(0, 0, n*days).Format("2006-01-02") + " " + b.AddDate(0, 0, n*days).Format("2006-01-02")
 	}
 }
 func lineCommandButton(label, text string) any {
@@ -166,7 +175,7 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 		if len(args) != 0 {
 			return fail("/help")
 		}
-		return send(tr("Commands", "คำสั่ง", "ຄຳສັ່ງ") + "\n/help /settings\n/language en|th|lo\n/currency THB|LAK|USD|EUR|JPY|SGD\n/timezone Asia/Bangkok\n/diary " + tr("coffee 50", "กาแฟ 50", "ກາເຟ 50") + "\n/add " + tr("coffee 50", "กาแฟ 50", "ກາເຟ 50") + "\n/income " + tr("salary 30000 THB", "เงินเดือน 30000 THB", "ເງິນເດືອນ 30000 THB") + "\n/income-report 2026-11 THB\n/recent /categories\n/today\n/day 2026-11-10\n/details 2026-11-10\n/week -1\n/month 2026-11\n/year 2026\n/summary 2026-11-01 2026-11-23\n/budget 2026-11\n/undo\n" + tr("Complete entries save immediately. Cancel within 10 minutes using the saved message button; Edit opens the website.", "ข้อมูลครบจะบันทึกทันที กดยกเลิกในข้อความภายใน 10 นาที หรือแก้ไขบนเว็บ", "ຂໍ້ມູນຄົບຈະບັນທຶກທັນທີ. ກົດຍົກເລີກໃນຂໍ້ຄວາມພາຍໃນ 10 ນາທີ ຫຼືແກ້ໄຂໃນເວັບ."))
+		return send(tr("Commands", "คำสั่ง", "ຄຳສັ່ງ") + "\n/help /settings\n/language en|th|lo\n/currency THB|LAK|USD|EUR|JPY|SGD\n/timezone Asia/Bangkok\n/diary " + tr("coffee 50", "กาแฟ 50", "ກາເຟ 50") + "\n/add " + tr("coffee 50", "กาแฟ 50", "ກາເຟ 50") + "\n/income " + tr("salary 30000 THB", "เงินเดือน 30000 THB", "ເງິນເດືອນ 30000 THB") + "\n/income-report 2026-11 THB\n/recent /categories\n/today\n/day 2026-11-10\n/details 2026-11-10\n/week -1\n/month 2026-11\n/year 2026\n/summary 2026-11-01 2026-11-23\n/average 2026-11-01 2026-11-23\n/budget 2026-11\n/undo\n" + tr("Complete entries save immediately. Cancel within 10 minutes using the saved message button; Edit opens the website.", "ข้อมูลครบจะบันทึกทันที กดยกเลิกในข้อความภายใน 10 นาที หรือแก้ไขบนเว็บ", "ຂໍ້ມູນຄົບຈະບັນທຶກທັນທີ. ກົດຍົກເລີກໃນຂໍ້ຄວາມພາຍໃນ 10 ນາທີ ຫຼືແກ້ໄຂໃນເວັບ."))
 	case "/settings":
 		if len(args) != 0 {
 			return fail("/settings")
@@ -207,7 +216,12 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 		return true, s.lineIncomeReport(ctx, job, account, prefs, args)
 	case "/details":
 		return true, s.lineExpenseDetails(ctx, job, account, prefs, args)
-	case "/today", "/day", "/week", "/month", "/year", "/summary":
+	case "/today", "/day", "/week", "/month", "/year", "/summary", "/average":
+		searchArgs, search, searchErr := extractLineSearch(args)
+		if searchErr != nil {
+			return fail("/details YYYY-MM-DD search=keyword")
+		}
+		args = searchArgs
 		cleanArgs, categoryID, filterErr := extractLineCategory(args)
 		if filterErr != nil {
 			return fail("/details YYYY-MM-DD category=UUID")
@@ -227,7 +241,7 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 
 		page := 1
 		pageArg := -1
-		if command == "/summary" && len(args) == 3 {
+		if (command == "/summary" || command == "/average") && len(args) == 3 {
 			pageArg = 2
 		}
 		if (command == "/day" || command == "/week" || command == "/month" || command == "/year") && len(args) == 2 {
@@ -249,6 +263,18 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 		if e != nil {
 			return fail(e.Error())
 		}
+		// Every one-day lookup includes its saved items immediately, even when AI
+		// chooses a summary command rather than /details.
+		if command != "/average" && (period.start.Equal(period.end) || search != "") {
+			detailArgs := []string{period.start.Format("2006-01-02"), period.end.Format("2006-01-02"), strconv.Itoa(page)}
+			if categoryID != "" {
+				detailArgs = append(detailArgs, "category="+categoryID)
+			}
+			if search != "" {
+				detailArgs = append(detailArgs, "search="+url.QueryEscape(search))
+			}
+			return true, s.lineExpenseDetails(ctx, job, account, prefs, detailArgs)
+		}
 		if s.Reports == nil {
 			return send(tr("Reports unavailable.", "รายงานไม่พร้อมใช้งาน", "ລາຍງານບໍ່ພ້ອມໃຊ້."))
 		}
@@ -257,9 +283,27 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 		if categoryID != "" {
 			fmt.Fprintf(&body, "%s: %s\n", tr("Category", "หมวดหมู่", "ໝວດໝູ່"), categoryName)
 		}
-		found := false
+		convertedAverageShown := false
+		if s.Reports.Rates != nil {
+			converted, err := s.Reports.Get(ctx, account.UserID, "summary", map[string]string{"start_date": period.start.Format("2006-01-02"), "end_date": period.end.Format("2006-01-02"), "currency": prefs.Currency, "category_id": categoryID, "search": search, "convert": "true"})
+			if err == nil && converted.Count > 0 {
+				if command == "/average" {
+					average, days, ok := lineDailyAverage(converted.Total, period, time.UnixMilli(job.Event.Timestamp).In(loc))
+					if ok {
+						fmt.Fprintf(&body, "%s\n%s %s %s\n%s: %s %s\n%s: %d\n\n", tr("Converted daily average (historical daily rates)", "ค่าเฉลี่ยต่อวันตามอัตราวันที่จ่าย", "ຄ່າສະເລ່ຍຕໍ່ມື້ຕາມອັດຕາວັນທີຈ່າຍ"), prefs.Currency, average, tr("per day", "ต่อวัน", "ຕໍ່ມື້"), tr("Total", "ยอดรวม", "ຍອດລວມ"), prefs.Currency, converted.Total, tr("Elapsed days", "จำนวนวันที่ใช้คำนวณ", "ຈຳນວນມື້ທີ່ຄິດໄລ່"), days)
+						convertedAverageShown = true
+					}
+				} else {
+					fmt.Fprintf(&body, "%s\n%s %s\n%s\n\n", tr("Converted total (historical daily rates)", "ยอดรวมเทียบตามอัตราวันที่จ่าย", "ຍອດລວມແປງຕາມອັດຕາວັນທີ່ຈ່າຍ"), prefs.Currency, converted.Total, tr("Original currency breakdown below", "ยอดต้นฉบับแยกตามสกุลเงินด้านล่าง", "ຍອດຕົ້ນສະບັບແຍກຕາມສະກຸນເງິນຂ້າງລຸ່ມ"))
+				}
+			} else if err != nil {
+				body.WriteString(tr("Conversion unavailable; original amounts below.\n", "ยังแปลงยอดไม่ได้ แสดงยอดต้นฉบับด้านล่าง\n", "ຍັງແປງຍອດບໍ່ໄດ້ ສະແດງຍອດຕົ້ນສະບັບຂ້າງລຸ່ມ\n"))
+			}
+		}
+		found := convertedAverageShown
+		now := time.UnixMilli(job.Event.Timestamp).In(loc)
 		for _, currency := range []string{"THB", "LAK", "USD", "EUR", "JPY", "SGD"} {
-			report, e := s.Reports.Get(ctx, account.UserID, "summary", map[string]string{"start_date": period.start.Format("2006-01-02"), "end_date": period.end.Format("2006-01-02"), "currency": currency, "category_id": categoryID})
+			report, e := s.Reports.Get(ctx, account.UserID, "summary", map[string]string{"start_date": period.start.Format("2006-01-02"), "end_date": period.end.Format("2006-01-02"), "currency": currency, "category_id": categoryID, "search": search})
 			if e != nil {
 				return true, e
 			}
@@ -267,6 +311,17 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 				continue
 			}
 			found = true
+			if command == "/average" {
+				if convertedAverageShown {
+					continue
+				}
+				average, days, ok := lineDailyAverage(report.Total, period, now)
+				if !ok {
+					continue
+				}
+				fmt.Fprintf(&body, "\n%s · %s %s %s\n%s: %s %s\n%s: %d\n", tr("Daily average", "เฉลี่ยต่อวัน", "ສະເລ່ຍຕໍ່ມື້"), currency, average, tr("per day", "ต่อวัน", "ຕໍ່ມື້"), tr("Total", "ยอดรวม", "ຍອດລວມ"), currency, report.Total, tr("Elapsed days", "จำนวนวันที่ใช้คำนวณ", "ຈຳນວນມື້ທີ່ຄິດໄລ່"), days)
+				continue
+			}
 			fmt.Fprintf(&body, "\n%s %s · %d %s\n", currency, report.Total, report.Count, tr("expenses", "รายการ", "ລາຍການ"))
 			for _, c := range report.Categories {
 				fmt.Fprintf(&body, "%s: %s\n", c.Name, c.Total)
@@ -280,20 +335,24 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 		if page > pages {
 			return fail("/summary " + period.start.Format("2006-01-02") + " " + period.end.Format("2006-01-02"))
 		}
-		buttons := []any{lineCommandButton(tr("Previous", "ก่อนหน้า", "ກ່ອນໜ້າ"), period.move(-1)+lineCategorySuffix(categoryID)), lineCommandButton(tr("Next", "ถัดไป", "ຖັດໄປ"), period.move(1)+lineCategorySuffix(categoryID)), lineCommandButton(tr("Choose period", "เลือกช่วงเวลา", "ເລືອກຊ່ວງເວລາ"), "/help"), web("/reports")}
-		buttons = append(buttons, lineCommandButton(tr("View expenses", "ดูรายการค่าใช้จ่าย", "ເບິ່ງລາຍການຄ່າໃຊ້ຈ່າຍ"), "/details "+period.start.Format("2006-01-02")+" "+period.end.Format("2006-01-02")+lineCategorySuffix(categoryID)))
+		buttons := []any{lineCommandButton(tr("Previous", "ก่อนหน้า", "ກ່ອນໜ້າ"), period.move(-1)+lineCategorySuffix(categoryID)+lineSearchSuffix(search)), lineCommandButton(tr("Next", "ถัดไป", "ຖັດໄປ"), period.move(1)+lineCategorySuffix(categoryID)+lineSearchSuffix(search)), lineCommandButton(tr("Choose period", "เลือกช่วงเวลา", "ເລືອກຊ່ວງເວລາ"), "/help"), web("/reports")}
+		buttons = append(buttons, lineCommandButton(tr("View expenses", "ดูรายการค่าใช้จ่าย", "ເບິ່ງລາຍການຄ່າໃຊ້ຈ່າຍ"), "/details "+period.start.Format("2006-01-02")+" "+period.end.Format("2006-01-02")+lineCategorySuffix(categoryID)+lineSearchSuffix(search)))
 		pageCommand := func(n int) string {
 			switch period.kind {
 			case "day":
-				return fmt.Sprintf("/day %s %d", period.start.Format("2006-01-02"), n) + lineCategorySuffix(categoryID)
+				return fmt.Sprintf("/day %s %d", period.start.Format("2006-01-02"), n) + lineCategorySuffix(categoryID) + lineSearchSuffix(search)
 			case "week":
-				return fmt.Sprintf("/week %s %d", period.start.Format("2006-01-02"), n) + lineCategorySuffix(categoryID)
+				return fmt.Sprintf("/week %s %d", period.start.Format("2006-01-02"), n) + lineCategorySuffix(categoryID) + lineSearchSuffix(search)
 			case "month":
-				return fmt.Sprintf("/month %s %d", period.start.Format("2006-01"), n) + lineCategorySuffix(categoryID)
+				return fmt.Sprintf("/month %s %d", period.start.Format("2006-01"), n) + lineCategorySuffix(categoryID) + lineSearchSuffix(search)
 			case "year":
-				return fmt.Sprintf("/year %s %d", period.start.Format("2006"), n) + lineCategorySuffix(categoryID)
+				return fmt.Sprintf("/year %s %d", period.start.Format("2006"), n) + lineCategorySuffix(categoryID) + lineSearchSuffix(search)
 			}
-			return fmt.Sprintf("/summary %s %s %d", period.start.Format("2006-01-02"), period.end.Format("2006-01-02"), n) + lineCategorySuffix(categoryID)
+			command := "/summary"
+			if period.kind == "average" {
+				command = "/average"
+			}
+			return fmt.Sprintf("%s %s %s %d", command, period.start.Format("2006-01-02"), period.end.Format("2006-01-02"), n) + lineCategorySuffix(categoryID) + lineSearchSuffix(search)
 		}
 		if page > 1 {
 			buttons = append(buttons, lineCommandButton(tr("Earlier categories", "หมวดหมู่ก่อนหน้า", "ໝວດໝູ່ກ່ອນໜ້າ"), pageCommand(page-1)))
@@ -415,7 +474,7 @@ func (s *LineService) processCommand(ctx context.Context, job models.LineJob, ac
 			if p.CategoryID == "" {
 				scope = tr("All categories", "ทุกหมวดหมู่", "ທຸກໝວດໝູ່")
 			}
-			fmt.Fprintf(&body, "\n%s (%s)\n%s %s / %s\n%s: %s\n", shortLineText(p.Name, 60), scope, p.Currency, p.Spent, p.Amount, tr("Remaining", "คงเหลือ", "ຍັງເຫຼືອ"), p.Remaining)
+			fmt.Fprintf(&body, "\n%s (%s)\n%s: %s %s\n%s: %s %s\n%s: %s %s\n", shortLineText(p.Name, 60), scope, tr("Budget", "วงเงินงบ", "ວົງເງິນງົບ"), p.Currency, cardDecimal(p.Amount), tr("Spent", "ใช้ไปแล้ว", "ໃຊ້ໄປແລ້ວ"), p.Currency, cardDecimal(p.Spent), tr("Remaining budget", "งบคงเหลือ", "ງົບຍັງເຫຼືອ"), p.Currency, cardDecimal(p.Remaining))
 		}
 		if count == 0 {
 			body.WriteString(tr("No budgets for this month.", "ไม่มีงบประมาณสำหรับเดือนนี้", "ບໍ່ມີງົບປະມານສຳລັບເດືອນນີ້."))

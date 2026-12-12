@@ -7,8 +7,9 @@ import (
 )
 
 type AIService struct {
-	Provider Provider
-	Model    string
+	Provider     Provider
+	ProviderName string
+	Model        string
 }
 type AIStatus struct {
 	Provider          string `json:"provider"`
@@ -18,7 +19,11 @@ type AIStatus struct {
 }
 
 func (s *AIService) Status() AIStatus {
-	status := AIStatus{Provider: "alibaba", Configured: s != nil && s.Provider != nil, ConfigurationOnly: true}
+	provider := ""
+	if s != nil {
+		provider = s.ProviderName
+	}
+	status := AIStatus{Provider: provider, Configured: s != nil && s.Provider != nil, ConfigurationOnly: true}
 	if status.Configured {
 		status.Model = s.Model
 	}

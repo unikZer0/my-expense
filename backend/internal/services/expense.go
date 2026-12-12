@@ -18,6 +18,7 @@ type ExpenseRepository interface {
 	Get(context.Context, string, string) (models.Expense, error)
 	Save(context.Context, string, string, models.ExpensePatch) (models.Expense, error)
 	Delete(context.Context, string, string) error
+	DeleteMany(context.Context, string, []string) (int64, error)
 }
 type ExpenseService struct {
 	Repo     ExpenseRepository
@@ -147,6 +148,29 @@ func (s *ExpenseService) Delete(ctx context.Context, owner, id string) error {
 		return models.ErrExpenseNotFound
 	}
 	return s.Repo.Delete(ctx, owner, strings.ToLower(id))
+}
+
+func (s *ExpenseService) DeleteMany(ctx context.Context, owner string, ids []string) (int64, error) {
+	if owner == "" {
+		return 0, models.ErrUnauthorized
+	}
+	if len(ids) < 1 || len(ids) > 100 {
+		return 0, expenseValidation("ids", "INVALID_SELECTION", "Select between 1 and 100 expenses.")
+	}
+	seen := make(map[string]struct{}, len(ids))
+	normalized := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if !categoryUUID.MatchString(id) {
+			return 0, expenseValidation("ids", "INVALID_EXPENSE", "Select only valid expenses.")
+		}
+		if _, exists := seen[id]; exists {
+			return 0, expenseValidation("ids", "DUPLICATE_EXPENSE", "Select each expense only once.")
+		}
+		seen[id] = struct{}{}
+		normalized = append(normalized, id)
+	}
+	return s.Repo.DeleteMany(ctx, owner, normalized)
 }
 func (s *ExpenseService) List(ctx context.Context, owner string, q map[string]string) (models.ExpenseList, error) {
 	if owner == "" {

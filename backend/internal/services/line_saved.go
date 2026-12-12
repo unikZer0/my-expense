@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -42,7 +43,29 @@ func (s *LineService) queueSaved(ctx context.Context, job models.LineJob, accoun
 		if len(batch.Expenses) > 1 {
 			label = fmt.Sprintf("%s %d", label, i+1)
 		}
-		buttons = append(buttons, lineURI(label, s.FrontendURL+"/expenses/"+expense.ID))
+		if len(batch.Expenses) <= 10 {
+			buttons = append(buttons, lineURI(label, s.FrontendURL+"/expenses/"+expense.ID))
+		}
 	}
-	return s.Repo.Complete(ctx, job, &models.LineDelivery{Subject: account.Subject, AccountID: account.ID, Messages: lineMessage(text.String(), buttons), Actions: actions})
+	if len(batch.Expenses) > 10 {
+		buttons = append(buttons, lineURI(lineText("Edit on web", "แก้ไขบนเว็บ", lang), s.FrontendURL+"/expenses"))
+	}
+	chunks := splitLineReport(text.String())
+	messages := []any{}
+	for i, chunk := range chunks {
+		var quick []any
+		if i == len(chunks)-1 {
+			quick = buttons
+		}
+		var part []any
+		if err := json.Unmarshal(lineMessage(chunk, quick), &part); err != nil {
+			return err
+		}
+		messages = append(messages, part...)
+	}
+	raw, err := json.Marshal(messages)
+	if err != nil {
+		return err
+	}
+	return s.Repo.Complete(ctx, job, &models.LineDelivery{Subject: account.Subject, AccountID: account.ID, Messages: raw, Actions: actions})
 }

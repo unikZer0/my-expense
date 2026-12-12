@@ -73,3 +73,15 @@ func (h *AuthHandler) deleteExpense(c echo.Context) error {
 	}
 	return c.JSON(200, Response{Success: true, Message: "Expense deleted"})
 }
+
+func (h *AuthHandler) deleteExpenses(c echo.Context) error {
+	input, err := decodeJSON[models.ExpenseBulkDeleteRequest](c)
+	if err != nil {
+		return h.expenseFailure(c, err)
+	}
+	deleted, err := h.Expenses.DeleteMany(c.Request().Context(), c.Get("auth").(models.AccessSession).UserID, input.IDs)
+	if err != nil {
+		return h.expenseFailure(c, err)
+	}
+	return c.JSON(200, Response{Success: true, Message: "Expenses deleted", Data: models.ExpenseBulkDeleteResult{Deleted: deleted}})
+}

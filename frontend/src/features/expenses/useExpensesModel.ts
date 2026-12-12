@@ -20,13 +20,16 @@ export function useExpensesModel(userID: string | undefined, path: string, setti
   const [detail, setDetail] = useState<SavedExpense | null>(null);
   const [draft, setDraft] = useState<ExpenseDraft | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SavedExpense | null>(null);
+  const [selectedIDs, setSelectedIDs] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const isList = path === '/expenses';
   const detailID = path.startsWith('/expenses/') ? path.slice('/expenses/'.length) : '';
-  useEffect(() => { ++generation.current; setFilters(emptyFilters()); setApplied(emptyFilters()); setList({items: [],total: 0,page: 1,limit: 20}); setDetail(null); setDraft(null); setDeleteTarget(null); setError(''); setFilterError(''); setBusy(false); return () => { ++generation.current; }; }, [userID]);
+  useEffect(() => { ++generation.current; setFilters(emptyFilters()); setApplied(emptyFilters()); setList({items: [],total: 0,page: 1,limit: 20}); setDetail(null); setDraft(null); setDeleteTarget(null); setSelectedIDs([]); setBulkDeleteOpen(false); setError(''); setFilterError(''); setBusy(false); return () => { ++generation.current; }; }, [userID]);
+  useEffect(() => { setSelectedIDs([]); setBulkDeleteOpen(false); }, [applied]);
   useEffect(() => {
     if (!userID || (!isList && !detailID) || !ready) return;
     let active = true; const controller = new AbortController();
@@ -64,7 +67,23 @@ export function useExpensesModel(userID: string | undefined, path: string, setti
     catch (err) { if (current === generation.current) setError(errorMessage(err)); }
     finally { if (current === generation.current) setBusy(false); }
   }
+  async function removeSelected() {
+    if (!selectedIDs.length || busy || !userID) return;
+    const current = generation.current; setBusy(true); setError('');
+    try {
+      const result = await authRequest<{deleted: number}>('/expenses', { method: 'DELETE', body: JSON.stringify({ ids: selectedIDs }) });
+      if (current !== generation.current) return;
+      setSelectedIDs([]); setBulkDeleteOpen(false); setRevision(value => value + 1); notify(`${result.deleted} expenses deleted from your account.`);
+    } catch (err) { if (current === generation.current) setError(errorMessage(err)); }
+    finally { if (current === generation.current) setBusy(false); }
+  }
+  function toggleSelected(id: string) { setSelectedIDs(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]); }
+  function toggleCurrentPage() {
+    const pageIDs = list.items.map(item => item.id);
+    const allSelected = pageIDs.length > 0 && pageIDs.every(id => selectedIDs.includes(id));
+    setSelectedIDs(current => allSelected ? current.filter(id => !pageIDs.includes(id)) : [...new Set([...current, ...pageIDs])]);
+  }
   function applyFilters(event: FormEvent) { event.preventDefault(); setFilterError(''); if (filters.start_date && filters.end_date && filters.start_date > filters.end_date) { setFilterError('End date must follow start date.'); return; } setApplied({...filters,page: 1}); }
-  return { revision, list, filters, setFilters, applied, applyFilters, filterError, resetFilters: () => { setFilters(emptyFilters()); setApplied(emptyFilters()); setFilterError(''); }, setPage: (page: number) => setApplied(current => ({...current,page})), pageCount: Math.max(1, Math.ceil(list.total / list.limit)), loading, loadError, detail, draft, setDraft, deleteTarget, askDelete: (expense: SavedExpense) => { setError(''); setDeleteTarget(expense); }, setDeleteTarget, busy, error, openAdd, edit, save, remove, ready, reload: () => setRevision(value => value + 1) };
+  return { revision, list, filters, setFilters, applied, applyFilters, filterError, resetFilters: () => { setFilters(emptyFilters()); setApplied(emptyFilters()); setFilterError(''); }, setPage: (page: number) => setApplied(current => ({...current,page})), pageCount: Math.max(1, Math.ceil(list.total / list.limit)), loading, loadError, detail, draft, setDraft, deleteTarget, askDelete: (expense: SavedExpense) => { setError(''); setDeleteTarget(expense); }, setDeleteTarget, selectedIDs, toggleSelected, toggleCurrentPage, allCurrentPageSelected: list.items.length > 0 && list.items.every(item => selectedIDs.includes(item.id)), bulkDeleteOpen, setBulkDeleteOpen, removeSelected, busy, error, openAdd, edit, save, remove, ready, reload: () => setRevision(value => value + 1) };
 }
 export type ExpensesModel = ReturnType<typeof useExpensesModel>;

@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!.env.production.example
 aiKey.txt
 node_modules/
 dist/
@@ -15,3 +16,5 @@ coverage/
 # Local test scripts, outputs, and newly created Go tests
 /tests/
 *_test.go
+deploy
+docs

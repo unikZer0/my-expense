@@ -145,7 +145,7 @@ func (r *AIDraftRepository) confirm(ctx context.Context, owner, id, accountID st
 	if !eligible {
 		return nil, models.ErrAIDraftExpired
 	}
-	if len(patches) < 1 || len(patches) > 10 || len(patches) > count {
+	if len(patches) < 1 || len(patches) > 50 || len(patches) > count {
 		return nil, &models.ValidationError{Fields: []models.FieldError{{Field: "expenses", Code: "INVALID_BATCH", Message: "Review only expenses from this draft."}}}
 	}
 	for _, patch := range patches {
