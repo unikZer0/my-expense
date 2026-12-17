@@ -25,7 +25,7 @@ type AlibabaProvider struct {
 
 var _ services.Provider = (*AlibabaProvider)(nil)
 
-// NewCompatibleAIProvider creates an OpenAI-compatible provider for Alibaba or Gemini.
+// NewCompatibleAIProvider creates a Chat Completions provider for Alibaba, Gemini, or OpenAI.
 // Transport injection permits offline HTTP tests; production uses the standard TLS transport.
 func NewCompatibleAIProvider(cfg config.AIConfig, transport http.RoundTripper) (*AlibabaProvider, error) {
 	if err := cfg.Validate(); err != nil {

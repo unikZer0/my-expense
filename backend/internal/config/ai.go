@@ -13,6 +13,7 @@ import (
 const (
 	DefaultAIBaseURL     = "https://ws-gye7286dcn658fcf.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
 	DefaultGeminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+	DefaultOpenAIBaseURL = "https://api.openai.com/v1"
 )
 
 type AIConfig struct {
@@ -27,8 +28,8 @@ type AIConfig struct {
 
 func (c AIConfig) Configured() bool { return c.APIKey != "" && c.Model != "" }
 func (c AIConfig) Validate() error {
-	if c.Provider != "alibaba" && c.Provider != "gemini" {
-		return fmt.Errorf("AI_PROVIDER must be alibaba or gemini")
+	if c.Provider != "alibaba" && c.Provider != "gemini" && c.Provider != "openai" {
+		return fmt.Errorf("AI_PROVIDER must be alibaba, gemini, or openai")
 	}
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Port() != "" {
@@ -40,8 +41,11 @@ func (c AIConfig) Validate() error {
 	if c.Provider == "gemini" && (u.Hostname() != "generativelanguage.googleapis.com" || u.Path != "/v1beta/openai") {
 		return fmt.Errorf("AI_BASE_URL must be https://generativelanguage.googleapis.com/v1beta/openai for Gemini")
 	}
-	if c.Provider == "gemini" && c.EnableThinking {
-		return fmt.Errorf("AI_ENABLE_THINKING is not supported by the Gemini compatibility provider")
+	if c.Provider == "openai" && (u.Hostname() != "api.openai.com" || u.Path != "/v1") {
+		return fmt.Errorf("AI_BASE_URL must be https://api.openai.com/v1 for OpenAI")
+	}
+	if c.Provider != "alibaba" && c.EnableThinking {
+		return fmt.Errorf("AI_ENABLE_THINKING is only supported by Alibaba")
 	}
 	if c.Timeout < time.Second || c.Timeout > 120*time.Second {
 		return fmt.Errorf("AI_TIMEOUT_SECONDS must be between 1 and 120")
@@ -62,6 +66,8 @@ func loadAI() (AIConfig, error) {
 	defaultBaseURL := DefaultAIBaseURL
 	if provider == "gemini" {
 		defaultBaseURL = DefaultGeminiBaseURL
+	} else if provider == "openai" {
+		defaultBaseURL = DefaultOpenAIBaseURL
 	}
 	c := AIConfig{Provider: provider, BaseURL: strings.TrimRight(strings.TrimSpace(value("AI_BASE_URL", defaultBaseURL)), "/"), APIKey: strings.TrimSpace(os.Getenv("AI_API_KEY")), Model: strings.TrimSpace(os.Getenv("AI_MODEL"))}
 	seconds, err := strconv.Atoi(value("AI_TIMEOUT_SECONDS", "30"))

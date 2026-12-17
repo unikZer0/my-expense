@@ -123,7 +123,7 @@ Keep AI and OAuth secrets on the backend. `.env` and `aiKey.txt` are ignored by 
 
 ## Alibaba Cloud Model Studio
 
-The backend uses Alibaba’s OpenAI-compatible Chat Completions endpoint, with no direct OpenAI API dependency. Configure AI_PROVIDER=alibaba, AI_BASE_URL, AI_API_KEY, and the exact enabled AI_MODEL in .env for Docker Compose (or process environment variables for a direct Go run). Keep the key on the backend. AI_TIMEOUT_SECONDS defaults to a total 30-second budget; AI_MAX_RETRIES defaults to two additional attempts. AI_ENABLE_THINKING defaults to false. Missing a key or model disables the provider without disabling expense CRUD.
+The backend uses OpenAI-compatible Chat Completions and supports Alibaba, Gemini, and OpenAI. For OpenAI, configure `AI_PROVIDER=openai`, `AI_BASE_URL=https://api.openai.com/v1`, `AI_API_KEY` with an OpenAI API key, and `AI_MODEL` with an enabled model (for example, `gpt-4o-mini`) in `.env` for Docker Compose or process environment variables for a direct Go run. Keep the key on the backend. `AI_TIMEOUT_SECONDS` defaults to a total 30-second budget; `AI_MAX_RETRIES` defaults to two additional attempts. `AI_ENABLE_THINKING` is Alibaba-only and defaults to false. Missing a key or model disables the provider without disabling expense CRUD.
 
 With a signed-in bearer token, GET /api/v1/ai/status checks configuration without a provider call. POST /api/v1/ai/check requires the configured frontend Origin and makes a small, potentially billable connection probe. It does not send expense data or change records. Its response contains no raw model output or credentials. See docs/openapi.yaml and section 8 of docs/API_SPEC.md for limits and error codes.
 
